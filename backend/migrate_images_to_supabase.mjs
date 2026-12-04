@@ -95,13 +95,19 @@ async function uploadToBucket(objectName, buffer, contentType) {
 async function main() {
   await ensureBucket();
 
-  // Fetch all current products via live Render API or local DB
-  const res = await fetch('https://gem-6w4o.onrender.com/api/products');
-  if (!res.ok) throw new Error(`Failed to fetch products: ${res.status}`);
+  // Fetch all current products directly from Supabase PostgREST
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/products?select=id,title,img&order=id.asc`, {
+    headers: {
+      Authorization: `Bearer ${SERVICE_KEY}`,
+      apikey: SERVICE_KEY,
+    },
+  });
+  if (!res.ok) throw new Error(`Failed to fetch products: ${res.status} ${await res.text()}`);
   const products = await res.json();
   console.log(`Loaded ${products.length} products.`);
 
   const updates = [];
+  const failed = [];
   for (const p of products) {
     const img = (p.img || '').trim();
     if (!img) continue;
@@ -118,22 +124,29 @@ async function main() {
         const match = img.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/s);
         if (!match) {
           console.warn(`[WARN] #${p.id} invalid data URI`);
+          failed.push({ id: p.id, title: p.title, reason: 'invalid data URI' });
           continue;
         }
         contentType = match[1];
         buffer = Buffer.from(match[2], 'base64');
       } else if (img.startsWith('http://') || img.startsWith('https://')) {
         const imgRes = await fetch(img, {
-          headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            'Accept': 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+          },
           redirect: 'follow',
+          signal: AbortSignal.timeout(15000),
         });
         if (!imgRes.ok) {
           console.warn(`[WARN] #${p.id} ${p.title} external URL returned ${imgRes.status}, keeping URL`);
+          failed.push({ id: p.id, title: p.title, url: img, reason: `HTTP ${imgRes.status}` });
           continue;
         }
         const ct = imgRes.headers.get('content-type') || 'image/jpeg';
         if (!ct.startsWith('image/')) {
           console.warn(`[WARN] #${p.id} ${p.title} returned non-image (${ct}), keeping URL`);
+          failed.push({ id: p.id, title: p.title, url: img, reason: `non-image: ${ct}` });
           continue;
         }
         contentType = ct.split(';')[0].trim();
@@ -149,6 +162,7 @@ async function main() {
       console.log(`[OK] #${p.id} ${p.title} -> ${publicUrl} (${buffer.length} bytes)`);
     } catch (err) {
       console.warn(`[ERR] #${p.id} ${p.title}: ${err.message}`);
+      failed.push({ id: p.id, title: p.title, url: img.slice(0, 120), reason: err.message });
     }
   }
 
@@ -170,6 +184,9 @@ async function main() {
       }
     }
     console.log(`Migration complete! Updated ${updates.length} product images to Supabase Storage.`);
+    if (failed.length > 0) {
+      console.log(`Failed/skipped external images (${failed.length}):`, JSON.stringify(failed, null, 2));
+    }
   } else {
     console.log('No products needed migration.');
   }

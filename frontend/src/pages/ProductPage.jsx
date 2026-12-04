@@ -657,7 +657,7 @@ export default function ProductPage() {
                 className="form-select"
                 value={rfqUnit}
                 onChange={(e) => setRfqUnit(e.target.value)}
-                style={{ maxWidth: '160px' }}
+                style={{ width: 'auto', flex: '0 0 auto', minWidth: '190px' }}
               >
                 <option value="Metric Tons">Metric Tons (MT)</option>
                 <option value="Kilograms">Kilograms (kg)</option>

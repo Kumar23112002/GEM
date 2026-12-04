@@ -643,17 +643,13 @@ public class MarketplaceService {
 
     private void repairProductCurrencies() {
         try {
-            List<Product> products = productRepository.findAll();
-            boolean changed = false;
-            for (Product p : products) {
-                if (p.getCurrency() == null || p.getCurrency().trim().isEmpty()) {
+            List<Product> products = productRepository.findUnassignedCurrencyProducts();
+            if (!products.isEmpty()) {
+                for (Product p : products) {
                     p.setCurrency("AED");
-                    productRepository.save(p);
-                    changed = true;
                 }
-            }
-            if (changed) {
-                System.out.println("[MarketplaceService] Defaulted unassigned product currencies to AED.");
+                productRepository.saveAll(products);
+                System.out.println("[MarketplaceService] Defaulted " + products.size() + " unassigned product currencies to AED.");
             }
         } catch (Exception e) {
             System.err.println("[MarketplaceService] repairProductCurrencies warning: " + e.getMessage());
@@ -662,19 +658,15 @@ public class MarketplaceService {
 
     private void repairProductSellers() {
         try {
-            List<Product> products = productRepository.findAll();
-            boolean changed = false;
-            for (Product p : products) {
-                if (p.getSeller() == null || p.getSeller().trim().isEmpty()) {
+            List<Product> products = productRepository.findUnassignedSellerProducts();
+            if (!products.isEmpty()) {
+                for (Product p : products) {
                     p.setSeller("Punjab Agro Mills");
                     p.setSellerId("U-1002");
                     p.setSellerEmail("seller@goeazymart.com");
-                    productRepository.save(p);
-                    changed = true;
                 }
-            }
-            if (changed) {
-                System.out.println("[MarketplaceService] Defaulted unassigned products to seller Punjab Agro Mills.");
+                productRepository.saveAll(products);
+                System.out.println("[MarketplaceService] Defaulted " + products.size() + " unassigned products to seller Punjab Agro Mills.");
             }
         } catch (Exception e) {
             System.err.println("[MarketplaceService] repairProductSellers warning: " + e.getMessage());

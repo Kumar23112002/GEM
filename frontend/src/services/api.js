@@ -74,22 +74,77 @@ async function request(endpoint, options = {}, localFallback) {
   }
 }
 
+// Short-lived in-memory product cache to avoid repeated slow fetches across page switches
+const PRODUCTS_CACHE_TTL_MS = 30000;
+const productsCache = new Map();
+const inFlightProductRequests = new Map();
+
+function invalidateProductsCache() {
+  productsCache.clear();
+  inFlightProductRequests.clear();
+}
+
 export const api = {
   // PRODUCTS
   async getProducts(params = {}) {
     const query = new URLSearchParams(params).toString();
     const endpoint = query ? `/products?${query}` : '/products';
-    return request(endpoint, {}, () => getStorage('products', INITIAL_PRODUCTS));
+
+    const cached = productsCache.get(endpoint);
+    if (cached && (Date.now() - cached.timestamp) < PRODUCTS_CACHE_TTL_MS) {
+      return cached.data;
+    }
+
+    if (inFlightProductRequests.has(endpoint)) {
+      return inFlightProductRequests.get(endpoint);
+    }
+
+    const reqPromise = request(endpoint, {}, () => getStorage('products', INITIAL_PRODUCTS))
+      .then((data) => {
+        if (Array.isArray(data)) {
+          productsCache.set(endpoint, { data, timestamp: Date.now() });
+        }
+        return data;
+      })
+      .finally(() => {
+        inFlightProductRequests.delete(endpoint);
+      });
+
+    inFlightProductRequests.set(endpoint, reqPromise);
+    return reqPromise;
   },
 
   async getProductById(id) {
+    // Serve immediately from cached list if available while ensuring freshness
+    const allCached = productsCache.get('/products');
+    if (allCached && (Date.now() - allCached.timestamp) < PRODUCTS_CACHE_TTL_MS && Array.isArray(allCached.data)) {
+      const hit = allCached.data.find((p) => String(p.id) === String(id));
+      if (hit) return hit;
+    }
     return request(`/products/${id}`, {}, () => {
       const all = getStorage('products', INITIAL_PRODUCTS);
       return all.find(p => p.id === Number(id)) || null;
     });
   },
 
+  async uploadImage(file) {
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await fetch(`${API_BASE_URL}/upload/image`, {
+        method: 'POST',
+        body: formData,
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      return data?.url ? data : null;
+    } catch (err) {
+      return null;
+    }
+  },
+
   async addProduct(product) {
+    invalidateProductsCache();
     return request('/products', { method: 'POST', body: JSON.stringify(product) }, () => {
       const all = getStorage('products', INITIAL_PRODUCTS);
       const newProd = {
@@ -106,6 +161,7 @@ export const api = {
   },
 
   async updateProduct(id, updates) {
+    invalidateProductsCache();
     return request(`/products/${id}`, { method: 'PUT', body: JSON.stringify(updates) }, () => {
       const all = getStorage('products', INITIAL_PRODUCTS);
       const idx = all.findIndex(p => p.id === Number(id));
@@ -119,6 +175,7 @@ export const api = {
   },
 
   async deleteProduct(id) {
+    invalidateProductsCache();
     return request(`/products/${id}`, { method: 'DELETE' }, () => {
       const all = getStorage('products', INITIAL_PRODUCTS).filter(p => p.id !== Number(id));
       setStorage('products', all);

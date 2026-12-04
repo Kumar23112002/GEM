@@ -285,27 +285,83 @@ export default function SellerDashboard() {
   const revenue = orders.filter((o) => o.status !== 'cancelled').reduce((acc, o) => acc + o.amount, 0);
   const lowStockCount = products.filter((p) => p.stock < 50).length;
 
-  const handleImageUpload = (e) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (!file.type.startsWith('image/')) {
-        showToast('Please select a valid image file (JPEG, PNG, WEBP, etc.)', 'danger');
-        return;
-      }
-      if (file.size > 5 * 1024 * 1024) {
-        showToast('Image size exceeds 5MB limit. Please choose a smaller image.', 'danger');
-        return;
-      }
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        setProductForm((prev) => ({
-          ...prev,
-          img: event.target.result,
-        }));
-        showToast('Photo uploaded successfully!', 'success');
+  const compressImageFile = (file) =>
+    new Promise((resolve) => {
+      const imgEl = new Image();
+      const objectUrl = URL.createObjectURL(file);
+      imgEl.onload = () => {
+        URL.revokeObjectURL(objectUrl);
+        const maxDim = 1000;
+        let { width, height } = imgEl;
+        if (width > maxDim || height > maxDim) {
+          if (width >= height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(imgEl, 0, 0, width, height);
+        canvas.toBlob(
+          (blob) => {
+            if (blob) {
+              const baseName = file.name.replace(/\.[^/.]+$/, '');
+              resolve(new File([blob], `${baseName}.webp`, { type: 'image/webp' }));
+            } else {
+              resolve(file);
+            }
+          },
+          'image/webp',
+          0.84
+        );
       };
-      reader.readAsDataURL(file);
+      imgEl.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        resolve(file);
+      };
+      imgEl.src = objectUrl;
+    });
+
+  const handleImageUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      showToast('Please select a valid image file (JPEG, PNG, WEBP, etc.)', 'danger');
+      return;
     }
+    if (file.size > 10 * 1024 * 1024) {
+      showToast('Image size exceeds 10MB limit. Please choose a smaller image.', 'danger');
+      return;
+    }
+
+    const optimizedFile = await compressImageFile(file);
+    const cloudResult = await api.uploadImage(optimizedFile);
+
+    if (cloudResult?.url) {
+      setProductForm((prev) => ({
+        ...prev,
+        img: cloudResult.url,
+      }));
+      showToast('Photo uploaded to Supabase Storage!', 'success');
+      return;
+    }
+
+    // Fallback to optimized WebP Data URL if cloud storage key is not configured yet
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      setProductForm((prev) => ({
+        ...prev,
+        img: event.target.result,
+      }));
+      showToast('Photo uploaded successfully!', 'success');
+    };
+    reader.readAsDataURL(optimizedFile);
   };
 
   const handleRemoveImage = () => {

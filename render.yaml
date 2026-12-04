@@ -13,3 +13,9 @@ services:
         sync: false
       - key: DB_PASSWORD
         sync: false
+      - key: SUPABASE_URL
+        value: https://hnlmhelhswjehgrtpabq.supabase.co
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: product-images

@@ -171,7 +171,24 @@ export default function AdminDashboard() {
     });
   };
 
+  const LEAD_STAGES = [
+    { value: 'new', label: 'New' },
+    { value: 'contacted', label: 'Contacted' },
+    { value: 'qualified', label: 'Qualified' },
+    { value: 'converted', label: 'Converted' },
+    { value: 'closed', label: 'Closed' },
+  ];
+
   const handleQuickLeadStatus = async (leadId, newStatus) => {
+    const currentLead = clientLeads.find((l) => String(l.id) === String(leadId));
+    const stageOrder = LEAD_STAGES.map((s) => s.value);
+    const curIdx = stageOrder.indexOf((currentLead?.status || 'new').toLowerCase());
+    const nextIdx = stageOrder.indexOf(String(newStatus || '').toLowerCase());
+    if (curIdx !== -1 && nextIdx !== -1 && nextIdx < curIdx) {
+      showToast('Previous follow-up stages are masked and cannot be reverted.', 'warning');
+      return;
+    }
+
     const updated = await api.updateClientLead(leadId, { status: newStatus });
     if (updated) {
       setClientLeads((prev) => prev.map((l) => (String(l.id) === String(leadId) ? updated : l)));
@@ -203,17 +220,17 @@ export default function AdminDashboard() {
 
   const navItems = [
     { id: 'overview', label: 'Platform Pulse', icon: 'fas fa-chart-pie' },
-    { id: 'leads', label: 'Client Follow-Ups', icon: 'fas fa-headset', badge: clientLeads.filter((l) => l.status === 'new').length },
-    { id: 'users', label: 'User Directory', icon: 'fas fa-users-cog', badge: users.filter((u) => u.status === 'pending' || u.status === 'suspended').length },
+    { id: 'leads', label: 'Client Follow-Ups', icon: 'fas fa-headset', badge: clientLeads.length },
+    { id: 'users', label: 'User Directory', icon: 'fas fa-users-cog', badge: users.length },
     { id: 'roles', label: 'Roles & Access', icon: 'fas fa-user-shield' },
-    { id: 'rfqs', label: 'RFQs & Negotiations', icon: 'fas fa-file-invoice-dollar', badge: rfqs.length },
+    { id: 'rfqs', label: 'RFQs & Negotiations', icon: 'fas fa-file-invoice-dollar', badge: rfqs.length + negotiations.length },
     { id: 'categories', label: 'Commodity Sectors', icon: 'fas fa-folder-tree', badge: categories.length },
-    { id: 'disputes', label: 'Escrow Disputes', icon: 'fas fa-gavel', badge: disputes.filter((d) => d.status === 'open').length },
+    { id: 'disputes', label: 'Escrow Disputes', icon: 'fas fa-gavel', badge: disputes.length },
     { id: 'orders', label: 'Global Trade Ledger', icon: 'fas fa-book-journal-whills', badge: orders.length },
-    { id: 'themes', label: 'Website Themes', icon: 'fas fa-palette', badge: '4' },
+    { id: 'themes', label: 'Website Themes', icon: 'fas fa-palette', badge: WEBSITE_THEMES.length },
     { id: 'cms', label: 'CMS & Site Content', icon: 'fas fa-edit', badge: 'Live' },
     { id: 'settings', label: 'Commission & Rules', icon: 'fas fa-sliders' },
-    { id: 'audit', label: 'Audit Trail', icon: 'fas fa-shield-halved' },
+    { id: 'audit', label: 'Audit Trail', icon: 'fas fa-shield-halved', badge: auditLogs.length },
   ];
 
   const handleUpdateUserStatus = async (userId, newStatus) => {
@@ -582,23 +599,41 @@ export default function AdminDashboard() {
                             <span className="badge bg-light text-dark border">{lead.source || 'Visitor Popup'}</span>
                           </td>
                           <td>
-                            <select
-                              className="form-select form-select-sm fw-semibold"
-                              value={stKey}
-                              onChange={(e) => handleQuickLeadStatus(lead.id, e.target.value)}
-                              style={{
-                                backgroundColor: badge.bg,
-                                color: badge.color,
-                                borderColor: 'transparent',
-                                minWidth: '120px',
-                              }}
-                            >
-                              <option value="new">New</option>
-                              <option value="contacted">Contacted</option>
-                              <option value="qualified">Qualified</option>
-                              <option value="converted">Converted</option>
-                              <option value="closed">Closed</option>
-                            </select>
+                            {(() => {
+                              const stageOrder = LEAD_STAGES.map((s) => s.value);
+                              const curStageIdx = stageOrder.indexOf(stKey);
+                              return (
+                                <select
+                                  className="form-select form-select-sm fw-semibold"
+                                  value={stKey}
+                                  onChange={(e) => handleQuickLeadStatus(lead.id, e.target.value)}
+                                  style={{
+                                    backgroundColor: badge.bg,
+                                    color: badge.color,
+                                    borderColor: 'transparent',
+                                    minWidth: '130px',
+                                  }}
+                                >
+                                  {LEAD_STAGES.map((stage, idx) => {
+                                    const isPrev = curStageIdx !== -1 && idx < curStageIdx;
+                                    return (
+                                      <option
+                                        key={stage.value}
+                                        value={stage.value}
+                                        disabled={isPrev}
+                                        style={
+                                          isPrev
+                                            ? { backgroundColor: '#e2e8f0', color: '#94a3b8' }
+                                            : { backgroundColor: '#ffffff', color: '#0f172a' }
+                                        }
+                                      >
+                                        {stage.label}
+                                      </option>
+                                    );
+                                  })}
+                                </select>
+                              );
+                            })()}
                           </td>
                         </tr>
                       );
@@ -847,10 +882,10 @@ export default function AdminDashboard() {
             <table className="table align-middle table-hover mb-0">
               <thead className="table-light small">
                 <tr>
-                  <th>Contract ID</th>
+                  <th>Order ID</th>
                   <th>Order Date</th>
-                  <th>Buyer Consignee</th>
-                  <th>Mill Supplier</th>
+                  <th>Consignee (Buyer)</th>
+                  <th>Mill Supplier(Seller)</th>
                   <th>Trade Value</th>
                   <th>Fee (5%)</th>
                   <th>Status</th>

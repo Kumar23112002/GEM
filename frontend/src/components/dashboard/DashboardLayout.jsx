@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
 import BrandLogo from '../common/BrandLogo';
 
-export default function DashboardLayout({ title, subtitle, navItems, activeTab, onTabChange, children }) {
+export default function DashboardLayout({ title, subtitle, navItems, activeTab, onTabChange, hideHeaderActions = false, children }) {
   const { currentUser, logout } = useAuth();
   const navigate = useNavigate();
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -397,24 +397,26 @@ export default function DashboardLayout({ title, subtitle, navItems, activeTab, 
             </div>
           </div>
 
-          <div className="d-flex align-items-center gap-2">
-            <Link
-              to="/"
-              className="btn btn-light border btn-sm d-flex align-items-center gap-1 shadow-sm"
-              style={{ backgroundColor: colors.white, borderColor: colors.border }}
-            >
-              <i className="fas fa-store text-success"></i>
-              <span>Marketplace</span>
-            </Link>
-            <Link
-              to="/cart"
-              className="btn btn-light border btn-sm d-flex align-items-center gap-1 shadow-sm"
-              style={{ backgroundColor: colors.white, borderColor: colors.border }}
-            >
-              <i className="fas fa-shopping-cart text-primary"></i>
-              <span>Cart</span>
-            </Link>
-          </div>
+          {!hideHeaderActions && (
+            <div className="d-flex align-items-center gap-2">
+              <Link
+                to="/"
+                className="btn btn-light border btn-sm d-flex align-items-center gap-1 shadow-sm"
+                style={{ backgroundColor: colors.white, borderColor: colors.border }}
+              >
+                <i className="fas fa-store text-success"></i>
+                <span>Marketplace</span>
+              </Link>
+              <Link
+                to="/cart"
+                className="btn btn-light border btn-sm d-flex align-items-center gap-1 shadow-sm"
+                style={{ backgroundColor: colors.white, borderColor: colors.border }}
+              >
+                <i className="fas fa-shopping-cart text-primary"></i>
+                <span>Cart</span>
+              </Link>
+            </div>
+          )}
         </div>
 
         {/* Dynamic Page Content */}

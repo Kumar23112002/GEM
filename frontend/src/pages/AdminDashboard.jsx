@@ -262,6 +262,7 @@ export default function AdminDashboard() {
       navItems={navItems}
       activeTab={activeTab}
       onTabChange={setActiveTab}
+      hideHeaderActions={true}
     >
       {/* OVERVIEW TAB */}
       {activeTab === 'overview' && (
@@ -515,9 +516,8 @@ export default function AdminDashboard() {
                       <th>Client & Company</th>
                       <th>Direct Follow-Up Channels</th>
                       <th>Interest & Requirement</th>
-                      <th>Source / Page</th>
+                      <th>Source</th>
                       <th>Follow-Up Status</th>
-                      <th>Action</th>
                     </tr>
                   </thead>
                   <tbody className="small">
@@ -579,10 +579,7 @@ export default function AdminDashboard() {
                             )}
                           </td>
                           <td>
-                            <span className="badge bg-light text-dark border mb-1">{lead.source || 'Visitor Popup'}</span>
-                            {lead.pageUrl && (
-                              <div className="text-muted" style={{ fontSize: '11px' }}>{lead.pageUrl}</div>
-                            )}
+                            <span className="badge bg-light text-dark border">{lead.source || 'Visitor Popup'}</span>
                           </td>
                           <td>
                             <select
@@ -602,25 +599,6 @@ export default function AdminDashboard() {
                               <option value="converted">Converted</option>
                               <option value="closed">Closed</option>
                             </select>
-                          </td>
-                          <td>
-                            <div className="d-flex align-items-center gap-1">
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-outline-dark fw-semibold text-nowrap"
-                                onClick={() => handleOpenFollowUpModal(lead)}
-                              >
-                                <i className="fas fa-pen-to-square me-1"></i> Log Follow-Up
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-outline-danger"
-                                title="Delete lead"
-                                onClick={() => handleDeleteLead(lead.id)}
-                              >
-                                <i className="fas fa-trash-alt"></i>
-                              </button>
-                            </div>
                           </td>
                         </tr>
                       );

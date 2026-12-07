@@ -248,6 +248,9 @@ export const api = {
         gstin: userData.gstin || '',
         pan: userData.pan || '',
         address: userData.address || '',
+        gstDocumentUrl: userData.gstDocumentUrl || '',
+        panDocumentUrl: userData.panDocumentUrl || '',
+        kycDocumentUrl: userData.kycDocumentUrl || '',
       };
       registered.push(newUser);
       setStorage('registered_users', registered);
@@ -761,22 +764,21 @@ export const api = {
     });
   },
 
-  async updateUserStatus(userId, status) {
+  async updateUserStatus(userId, status, kycStatus) {
+    const resolvedKyc = kycStatus || (status === 'active' ? 'verified' : 'pending');
     const syncLocal = () => {
       const users = getStorage('users', INITIAL_ADMIN_USERS);
       const u = users.find(x => x.id === userId || (x.email && String(x.email).toLowerCase() === String(userId).toLowerCase()));
       if (u) {
         u.status = status;
-        if (status === 'active') u.kycStatus = 'verified';
-        else if (status === 'suspended') u.kycStatus = 'pending';
+        u.kycStatus = resolvedKyc;
         setStorage('users', users);
       }
       const registered = getStorage('registered_users', []);
       const regUser = registered.find(x => x.id === userId || (x.email && String(x.email).toLowerCase() === String(userId).toLowerCase()));
       if (regUser) {
         regUser.status = status;
-        if (status === 'active') regUser.kycStatus = 'verified';
-        else if (status === 'suspended') regUser.kycStatus = 'pending';
+        regUser.kycStatus = resolvedKyc;
         setStorage('registered_users', registered);
       }
       try {
@@ -788,8 +790,7 @@ export const api = {
             (u && current.email && u.email && current.email.toLowerCase() === u.email.toLowerCase()))
         ) {
           current.status = status;
-          if (status === 'active') current.kycStatus = 'verified';
-          else if (status === 'suspended') current.kycStatus = 'pending';
+          current.kycStatus = resolvedKyc;
           localStorage.setItem('goeazy_user', JSON.stringify(current));
           window.dispatchEvent(new Event('goeazy_user_updated'));
         }
@@ -797,7 +798,7 @@ export const api = {
       return u;
     };
 
-    return request(`/admin/users/${userId}/status`, { method: 'PUT', body: JSON.stringify({ status }) }, () => {
+    return request(`/admin/users/${userId}/status`, { method: 'PUT', body: JSON.stringify({ status, kycStatus: resolvedKyc }) }, () => {
       return syncLocal();
     }).then(res => {
       syncLocal();

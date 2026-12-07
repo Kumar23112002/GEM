@@ -43,6 +43,7 @@ export default function AdminDashboard() {
   const [activeFollowUpLead, setActiveFollowUpLead] = useState(null);
   const [followUpDraft, setFollowUpDraft] = useState({ status: 'contacted', followUpNote: '' });
   const [savingLead, setSavingLead] = useState(false);
+  const [kycReviewUser, setKycReviewUser] = useState(null);
 
   // CMS Content State
   const { cmsContent, activeTheme, updateCMS, applyTheme, resetCMS, DEFAULT_CMS } = useCMS();
@@ -233,10 +234,11 @@ export default function AdminDashboard() {
     { id: 'audit', label: 'Audit Trail', icon: 'fas fa-shield-halved', badge: auditLogs.length },
   ];
 
-  const handleUpdateUserStatus = async (userId, newStatus) => {
-    await api.updateUserStatus(userId, newStatus);
+  const handleUpdateUserStatus = async (userId, newStatus, kycStatus) => {
+    await api.updateUserStatus(userId, newStatus, kycStatus);
     const updated = await api.getAdminUsers();
     setUsers(updated);
+    setKycReviewUser(null);
     showToast(`User ${userId} status updated to ${newStatus}`);
   };
 
@@ -715,9 +717,22 @@ export default function AdminDashboard() {
                         >
                           {u.status.toUpperCase()}
                         </span>
-                        <span className="badge bg-light text-muted border" style={{ fontSize: '10.5px' }}>
+                        <button
+                          type="button"
+                          onClick={() => setKycReviewUser(u)}
+                          title="Click to inspect uploaded KYC documents"
+                          className={`btn btn-sm fw-semibold py-0 px-2 border ${
+                            (u.kycStatus || (u.status === 'active' ? 'verified' : 'pending')) === 'verified'
+                              ? 'bg-success-subtle text-success border-success'
+                              : (u.kycStatus || '') === 'rejected'
+                              ? 'bg-danger-subtle text-danger border-danger'
+                              : 'bg-light text-dark border-secondary-subtle'
+                          }`}
+                          style={{ fontSize: '10px', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                        >
+                          <i className="fas fa-file-shield me-1"></i>
                           KYC: {(u.kycStatus || (u.status === 'active' ? 'verified' : 'pending')).toUpperCase()}
-                        </span>
+                        </button>
                       </div>
                     </td>
                     <td>
@@ -2111,6 +2126,98 @@ export default function AdminDashboard() {
           </div>
         </div>
       )}
+
+      {/* KYC Document Review Modal */}
+      <Modal
+        isOpen={Boolean(kycReviewUser)}
+        onClose={() => setKycReviewUser(null)}
+        title={`KYC Document Review: ${kycReviewUser?.name || kycReviewUser?.company || ''}`}
+      >
+        {kycReviewUser && (
+          <div className="p-2">
+            <div className="p-3 bg-light rounded-3 mb-3 small">
+              <div className="row g-2">
+                <div className="col-6"><strong>Account ID:</strong> {kycReviewUser.id}</div>
+                <div className="col-6"><strong>Role:</strong> {(kycReviewUser.role || '').toUpperCase()}</div>
+                <div className="col-6"><strong>Email:</strong> {kycReviewUser.email}</div>
+                <div className="col-6"><strong>Company:</strong> {kycReviewUser.company || kycReviewUser.name || '—'}</div>
+                <div className="col-6"><strong>GSTIN:</strong> {kycReviewUser.gstin || 'Not provided'}</div>
+                <div className="col-6"><strong>PAN:</strong> {kycReviewUser.pan || 'Not provided'}</div>
+                {kycReviewUser.address && (
+                  <div className="col-12"><strong>Address:</strong> {kycReviewUser.address}</div>
+                )}
+              </div>
+            </div>
+
+            <div className="d-flex flex-column gap-3 mb-4">
+              {[
+                { label: 'GSTIN / Corporate Tax Document', url: kycReviewUser.gstDocumentUrl },
+                { label: 'PAN / Business Registration Document', url: kycReviewUser.panDocumentUrl },
+                ...(kycReviewUser.kycDocumentUrl && !kycReviewUser.gstDocumentUrl && !kycReviewUser.panDocumentUrl
+                  ? [{ label: 'Verification Document', url: kycReviewUser.kycDocumentUrl }]
+                  : []),
+              ].map((doc, idx) => {
+                const isPdf = doc.url && (doc.url.toLowerCase().includes('.pdf') || doc.url.startsWith('data:application/pdf'));
+                const isImage = doc.url && (doc.url.startsWith('data:image/') || /\.(png|jpe?g|webp|gif)(\?|$)/i.test(doc.url));
+                const isWebUrl = doc.url && (doc.url.startsWith('http://') || doc.url.startsWith('https://') || doc.url.startsWith('data:'));
+                return (
+                  <div key={idx} className="border rounded-3 p-3 bg-white">
+                    <div className="d-flex justify-content-between align-items-center mb-2">
+                      <span className="fw-semibold small text-dark">{doc.label}</span>
+                      {isWebUrl && (
+                        <a
+                          href={doc.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn btn-sm btn-outline-primary py-0 px-2"
+                          style={{ fontSize: '11.5px' }}
+                        >
+                          <i className="fas fa-external-link-alt me-1"></i> Open
+                        </a>
+                      )}
+                    </div>
+                    {!doc.url ? (
+                      <div className="text-muted small fst-italic">No document uploaded</div>
+                    ) : isImage ? (
+                      <img
+                        src={doc.url}
+                        alt={doc.label}
+                        className="img-fluid rounded border"
+                        style={{ maxHeight: '180px', objectFit: 'contain' }}
+                      />
+                    ) : isPdf && isWebUrl ? (
+                      <div className="small text-primary">
+                        <i className="fas fa-file-pdf text-danger me-1"></i> PDF document attached — click <strong>Open</strong> to view.
+                      </div>
+                    ) : (
+                      <div className="small text-muted">
+                        <i className="fas fa-file-alt me-1"></i> Attached file: {doc.url.replace(/^doc:\/\//, '')}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="d-flex justify-content-end gap-2 pt-2 border-top">
+              <button
+                type="button"
+                className="btn btn-danger px-4 fw-semibold"
+                onClick={() => handleUpdateUserStatus(kycReviewUser.id, 'suspended', 'rejected')}
+              >
+                <i className="fas fa-ban me-1"></i> Suspended
+              </button>
+              <button
+                type="button"
+                className="btn btn-success px-4 fw-semibold"
+                onClick={() => handleUpdateUserStatus(kycReviewUser.id, 'active', 'verified')}
+              >
+                <i className="fas fa-check-circle me-1"></i> Approve
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       {/* Dispute Review Modal */}
       <Modal

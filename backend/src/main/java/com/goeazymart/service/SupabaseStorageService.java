@@ -88,7 +88,7 @@ public class SupabaseStorageService {
         }
         ensureBucketExists();
 
-        String safeContentType = (contentType != null && contentType.startsWith("image/"))
+        String safeContentType = (contentType != null && (contentType.startsWith("image/") || "application/pdf".equalsIgnoreCase(contentType)))
                 ? contentType
                 : "image/webp";
         String ext = extensionFrom(safeContentType, originalFilename);
@@ -115,6 +115,7 @@ public class SupabaseStorageService {
     }
 
     private String extensionFrom(String contentType, String originalFilename) {
+        if (contentType.contains("pdf")) return "pdf";
         if (contentType.contains("webp")) return "webp";
         if (contentType.contains("png")) return "png";
         if (contentType.contains("gif")) return "gif";

@@ -37,6 +37,12 @@ public class User {
     @Column(columnDefinition = "TEXT")
     private String kycDocumentUrl;
 
+    @Column(columnDefinition = "TEXT")
+    private String gstDocumentUrl;
+
+    @Column(columnDefinition = "TEXT")
+    private String panDocumentUrl;
+
     private String commoditiesHandled;
     private Boolean otpVerified;
 
@@ -112,6 +118,12 @@ public class User {
 
     public String getKycDocumentUrl() { return kycDocumentUrl; }
     public void setKycDocumentUrl(String kycDocumentUrl) { this.kycDocumentUrl = kycDocumentUrl; }
+
+    public String getGstDocumentUrl() { return gstDocumentUrl; }
+    public void setGstDocumentUrl(String gstDocumentUrl) { this.gstDocumentUrl = gstDocumentUrl; }
+
+    public String getPanDocumentUrl() { return panDocumentUrl; }
+    public void setPanDocumentUrl(String panDocumentUrl) { this.panDocumentUrl = panDocumentUrl; }
 
     public String getCommoditiesHandled() { return commoditiesHandled; }
     public void setCommoditiesHandled(String commoditiesHandled) { this.commoditiesHandled = commoditiesHandled; }

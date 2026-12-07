@@ -273,9 +273,15 @@ public class MarketplaceService {
     }
 
     public User updateUserStatus(String userId, String status) {
+        return updateUserStatus(userId, status, null);
+    }
+
+    public User updateUserStatus(String userId, String status, String kycStatus) {
         return userRepository.findById(userId).map(u -> {
             u.setStatus(status);
-            if ("active".equalsIgnoreCase(status)) {
+            if (kycStatus != null && !kycStatus.trim().isEmpty()) {
+                u.setKycStatus(kycStatus.trim().toLowerCase());
+            } else if ("active".equalsIgnoreCase(status)) {
                 u.setKycStatus("verified");
             } else if ("suspended".equalsIgnoreCase(status)) {
                 u.setKycStatus("pending");

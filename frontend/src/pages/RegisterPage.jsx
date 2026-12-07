@@ -34,6 +34,10 @@ export default function RegisterPage() {
     volume: '100 MT - 500 MT',
     kycDocumentUrl: '',
     kycDocumentName: '',
+    gstDocumentUrl: '',
+    gstDocumentName: '',
+    panDocumentUrl: '',
+    panDocumentName: '',
     agreedToTerms: true,
   });
 
@@ -79,17 +83,29 @@ export default function RegisterPage() {
     });
   };
 
-  const handleKycDocUpload = async (e) => {
+  const handleKycDocUpload = async (docType, e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.type.startsWith('image/')) {
+    const urlField = `${docType}DocumentUrl`;
+    const nameField = `${docType}DocumentName`;
+    try {
       const cloudRes = await api.uploadImage(file);
       if (cloudRes?.url) {
-        setFormData((prev) => ({ ...prev, kycDocumentUrl: cloudRes.url, kycDocumentName: file.name }));
+        setFormData((prev) => ({ ...prev, [urlField]: cloudRes.url, [nameField]: file.name }));
         return;
       }
+    } catch (err) {
+      // Fallback handled below
     }
-    setFormData((prev) => ({ ...prev, kycDocumentUrl: `doc://${file.name}`, kycDocumentName: file.name }));
+    if (file.size <= 1.5 * 1024 * 1024) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        setFormData((prev) => ({ ...prev, [urlField]: reader.result || `doc://${file.name}`, [nameField]: file.name }));
+      };
+      reader.readAsDataURL(file);
+      return;
+    }
+    setFormData((prev) => ({ ...prev, [urlField]: `doc://${file.name}`, [nameField]: file.name }));
   };
 
   const handleSendRegOtp = async () => {
@@ -495,6 +511,22 @@ export default function RegisterPage() {
                     value={formData.gstin}
                     onChange={handleChange}
                   />
+                  <div className="mt-2">
+                    <label className="form-label text-muted mb-1" style={{ fontSize: '12px' }}>
+                      Upload GSTIN Document (Image / PDF)
+                    </label>
+                    <input
+                      type="file"
+                      accept="image/*,.pdf"
+                      className="form-control form-control-sm"
+                      onChange={(e) => handleKycDocUpload('gst', e)}
+                    />
+                    {formData.gstDocumentName && (
+                      <div className="small text-success fw-semibold mt-1">
+                        <i className="fas fa-check-circle me-1"></i> Attached: {formData.gstDocumentName}
+                      </div>
+                    )}
+                  </div>
                 </div>
                 <div className="col-12 col-sm-6">
                   <label className="form-label small fw-semibold">PAN / Business Registration No *</label>
@@ -506,6 +538,22 @@ export default function RegisterPage() {
                     value={formData.pan}
                     onChange={handleChange}
                   />
+                  <div className="mt-2">
+                    <label className="form-label text-muted mb-1" style={{ fontSize: '12px' }}>
+                      Upload PAN Document (Image / PDF)
+                    </label>
+                    <input
+                      type="file"
+                      accept="image/*,.pdf"
+                      className="form-control form-control-sm"
+                      onChange={(e) => handleKycDocUpload('pan', e)}
+                    />
+                    {formData.panDocumentName && (
+                      <div className="small text-success fw-semibold mt-1">
+                        <i className="fas fa-check-circle me-1"></i> Attached: {formData.panDocumentName}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -519,25 +567,6 @@ export default function RegisterPage() {
                   onChange={handleChange}
                 />
               </div>
-
-              {selectedRole === 'seller' && (
-                <div className="mb-3 p-3 rounded-3 bg-light border">
-                  <label className="form-label small fw-semibold d-block">
-                    Upload Verification Documents (GST / PAN / FSSAI Certificate)
-                  </label>
-                  <input
-                    type="file"
-                    accept="image/*,.pdf"
-                    className="form-control form-control-sm"
-                    onChange={handleKycDocUpload}
-                  />
-                  {formData.kycDocumentName && (
-                    <div className="small text-success fw-semibold mt-1">
-                      <i className="fas fa-check-circle me-1"></i> Attached: {formData.kycDocumentName}
-                    </div>
-                  )}
-                </div>
-              )}
 
               <div className="row g-3 mb-4">
                 <div className="col-12 col-sm-4">
@@ -722,7 +751,13 @@ export default function RegisterPage() {
                   className="btn text-white px-4 py-2 fw-bold"
                   style={{ backgroundColor: colors.primary }}
                 >
-                  {loading ? 'Creating Account...' : 'Complete & Open Account'}
+                  {loading
+                    ? selectedRole === 'seller'
+                      ? 'Submitting for Review...'
+                      : 'Creating Account...'
+                    : selectedRole === 'seller'
+                    ? 'Submit for Review'
+                    : 'Complete & Open Account'}
                 </button>
               </div>
             </form>

@@ -32,8 +32,8 @@ public class StorageController {
             return ResponseEntity.badRequest().body(Map.of("error", "No image file provided."));
         }
         String contentType = file.getContentType();
-        if (contentType == null || !contentType.startsWith("image/")) {
-            return ResponseEntity.badRequest().body(Map.of("error", "Invalid image format."));
+        if (contentType == null || (!contentType.startsWith("image/") && !"application/pdf".equalsIgnoreCase(contentType))) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Invalid file format. Upload an image or PDF."));
         }
         if (!storageService.isConfigured()) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of(

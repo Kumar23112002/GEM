@@ -43,7 +43,8 @@ public class AdminController {
     @PutMapping("/users/{id}/status")
     public ResponseEntity<User> updateUserStatus(@PathVariable(name = "id") String id, @RequestBody Map<String, String> body) {
         String status = body.get("status");
-        User updated = service.updateUserStatus(id, status);
+        String kycStatus = body.get("kycStatus");
+        User updated = service.updateUserStatus(id, status, kycStatus);
         if (updated != null) return ResponseEntity.ok(updated);
         return ResponseEntity.notFound().build();
     }

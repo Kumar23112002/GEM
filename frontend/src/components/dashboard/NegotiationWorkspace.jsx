@@ -4,7 +4,9 @@ import { colors } from '../../theme/colors';
 
 const STATUS_BADGE = {
   accepted: { bg: '#dcfce7', color: '#15803d', border: '#86efac', label: '✓ ACCEPTED' },
+  ordered: { bg: '#dbeafe', color: '#1d4ed8', border: '#93c5fd', label: '✓ CONTRACT ORDER CREATED' },
   rejected: { bg: '#fee2e2', color: '#b91c1c', border: '#fca5a5', label: '✕ REJECTED' },
+  closed: { bg: '#f1f5f9', color: '#475569', border: '#cbd5e1', label: '🔒 CLOSED BY ADMIN' },
   active: { bg: '#fef3c7', color: '#b45309', border: '#fde68a', label: '● ACTIVE' },
 };
 
@@ -124,13 +126,17 @@ export default function NegotiationWorkspace({
 
     setSubmitting(true);
     try {
-      await api.decideNegotiation(
+      const res = await api.decideNegotiation(
         activeNeg.id,
         action,
         role,
         action === 'counter' ? cleanOffer : null,
         noteText || null
       );
+      if (res?.error) {
+        showToast?.(res.error, 'danger');
+        return;
+      }
       await refreshFromBackend();
       setInlineCounterOpen(false);
       setInlineOfferInput('');
@@ -320,6 +326,9 @@ export default function NegotiationWorkspace({
                       >
                         {statusStyle.label}
                       </span>
+                      <span className="badge bg-light text-dark border" style={{ fontSize: '10px' }}>
+                        Round {activeNeg.roundCount || 0} / {activeNeg.maxRounds || 5}
+                      </span>
                     </div>
                     <div className="small text-muted text-truncate" style={{ fontSize: '12px' }}>
                       {activeNeg.product} • {activeNeg.qty}
@@ -445,15 +454,18 @@ export default function NegotiationWorkspace({
                               </button>
                               <button
                                 type="button"
-                                disabled={submitting}
+                                disabled={submitting || (activeNeg.roundCount || 0) >= (activeNeg.maxRounds || 5)}
                                 onClick={() => setInlineCounterOpen((prev) => !prev)}
                                 className={`btn btn-sm fw-semibold px-3 py-1 rounded-pill d-flex align-items-center gap-1 ${
                                   inlineCounterOpen ? 'btn-warning text-dark' : 'btn-outline-warning text-dark'
                                 }`}
                                 style={{ fontSize: '12px' }}
+                                title={(activeNeg.roundCount || 0) >= (activeNeg.maxRounds || 5) ? `Max ${activeNeg.maxRounds || 5} rounds reached` : 'Send Counter Offer'}
                               >
                                 <i className="fas fa-exchange-alt"></i>
-                                <span>Counter</span>
+                                <span>
+                                  {(activeNeg.roundCount || 0) >= (activeNeg.maxRounds || 5) ? 'Max Rounds Reached' : 'Counter'}
+                                </span>
                               </button>
                               <button
                                 type="button"
@@ -527,7 +539,25 @@ export default function NegotiationWorkspace({
               </div>
 
               {/* Clean Bottom Chat Composer (OLX style) */}
-              {activeStatus === 'accepted' ? (
+              {activeStatus === 'ordered' ? (
+                <div className="p-2.5 p-sm-3 border-top bg-white flex-shrink-0">
+                  <div
+                    className="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2 p-2 px-3 rounded-3"
+                    style={{ backgroundColor: '#eff6ff', border: '1px solid #bfdbfe' }}
+                  >
+                    <div className="small text-primary fw-semibold">
+                      <i className="fas fa-file-contract me-1.5"></i>
+                      Bulk Commodity Contract Order Created at <strong>{normalizeAmount(activeNeg.currentOffer)}</strong> (No Payment Gateway Required)
+                    </div>
+                  </div>
+                </div>
+              ) : activeStatus === 'closed' ? (
+                <div className="p-2.5 p-sm-3 border-top bg-white flex-shrink-0">
+                  <div className="p-2 px-3 rounded-3 small text-muted bg-light border">
+                    <i className="fas fa-lock me-1.5"></i> This negotiation was closed/locked by Platform Admin.
+                  </div>
+                </div>
+              ) : activeStatus === 'accepted' ? (
                 <div className="p-2.5 p-sm-3 border-top bg-white flex-shrink-0">
                   <div
                     className="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2 p-2 px-3 rounded-3 mb-2"
@@ -544,7 +574,7 @@ export default function NegotiationWorkspace({
                           className="btn btn-sm btn-success fw-semibold"
                           onClick={() => onProceedOrder(activeNeg)}
                         >
-                          <i className="fas fa-shopping-bag me-1"></i> Proceed to Order
+                          <i className="fas fa-file-signature me-1"></i> Create Bulk Order (No Gateway)
                         </button>
                       )}
                       <button

@@ -45,4 +45,36 @@ public class AuthController {
         resp.put("user", created);
         return ResponseEntity.ok(resp);
     }
+
+    @PostMapping("/send-otp")
+    public ResponseEntity<?> sendRegistrationOtp(@RequestBody Map<String, String> body) {
+        return ResponseEntity.ok(service.requestRegistrationOtp(body.get("email")));
+    }
+
+    @PostMapping("/forgot-password")
+    public ResponseEntity<?> forgotPassword(@RequestBody Map<String, String> body) {
+        Map<String, Object> res = service.requestPasswordResetOtp(body.get("identifier"));
+        if (Boolean.TRUE.equals(res.get("success"))) {
+            return ResponseEntity.ok(res);
+        }
+        return ResponseEntity.badRequest().body(res);
+    }
+
+    @PostMapping("/verify-otp")
+    public ResponseEntity<?> verifyOtp(@RequestBody Map<String, String> body) {
+        boolean valid = service.verifyOtpCode(body.get("email"), body.get("otp"));
+        if (valid) {
+            return ResponseEntity.ok(Map.of("success", true, "message", "OTP verified successfully."));
+        }
+        return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Invalid or expired OTP code."));
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<?> resetPassword(@RequestBody Map<String, String> body) {
+        Map<String, Object> res = service.resetPasswordWithOtp(body.get("email"), body.get("otp"), body.get("newPassword"));
+        if (Boolean.TRUE.equals(res.get("success"))) {
+            return ResponseEntity.ok(res);
+        }
+        return ResponseEntity.badRequest().body(res);
+    }
 }

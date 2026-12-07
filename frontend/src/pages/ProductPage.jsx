@@ -30,6 +30,10 @@ export default function ProductPage() {
   const [rfqModalOpen, setRfqModalOpen] = useState(false);
   const [rfqQty, setRfqQty] = useState('1000');
   const [rfqUnit, setRfqUnit] = useState('Metric Tons');
+  const [rfqGrade, setRfqGrade] = useState('Grade A / Premium');
+  const [rfqDeliveryLocation, setRfqDeliveryLocation] = useState('');
+  const [rfqDeliveryDate, setRfqDeliveryDate] = useState('');
+  const [rfqPackaging, setRfqPackaging] = useState('25 KG / 50 KG Export Bags');
   const [rfqTargetPrice, setRfqTargetPrice] = useState('');
   const [rfqNotes, setRfqNotes] = useState('');
 
@@ -125,10 +129,20 @@ export default function ProductPage() {
       return;
     }
     await api.createRFQ({
+      productId: product.id,
       product: product.title,
       qty: `${rfqQty} ${rfqUnit}`,
+      grade: rfqGrade,
+      deliveryLocation: rfqDeliveryLocation || currentUser.city || 'Hyderabad / Mundra Port',
+      requiredDeliveryDate: rfqDeliveryDate || new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+      packaging: rfqPackaging,
+      currency: currentCurrency?.code || product.currency || 'AED',
       yourTarget: rfqTargetPrice ? `${currentCurrency?.symbol || '₹'}${rfqTargetPrice}` : 'Market Best',
       seller: product.seller || 'Punjab Agro Mills',
+      sellerId: product.sellerId || 'U-1002',
+      sellerEmail: product.sellerEmail || 'seller@goeazymart.com',
+      buyerId: currentUser.id ? String(currentUser.id) : '',
+      buyerEmail: currentUser.email || '',
       company: currentUser.company || currentUser.name || 'My Trading Co',
       buyer: currentUser.name || 'Me',
       country: currentUser.country || 'India',
@@ -136,7 +150,7 @@ export default function ProductPage() {
     });
     setRfqModalOpen(false);
     showToast(`Bulk RFQ for ${rfqQty} ${rfqUnit} submitted successfully!`);
-    navigate('/buyer-dashboard');
+    navigate('/buyer-dashboard?tab=rfqs');
   };
 
   const handleOpenNegotiateModal = () => {
@@ -664,6 +678,54 @@ export default function ProductPage() {
                 <option value="Bags">Bags / Sacks</option>
                 <option value="Containers">20ft Containers</option>
               </select>
+            </div>
+          </div>
+
+          <div className="row g-2 mb-3">
+            <div className="col-12 col-sm-6">
+              <label className="form-label small fw-semibold">Grade / Specification *</label>
+              <input
+                type="text"
+                className="form-control"
+                placeholder="e.g. Grade A / Purity 99.7%"
+                value={rfqGrade}
+                onChange={(e) => setRfqGrade(e.target.value)}
+                required
+              />
+            </div>
+            <div className="col-12 col-sm-6">
+              <label className="form-label small fw-semibold">Delivery Location / Port *</label>
+              <input
+                type="text"
+                className="form-control"
+                placeholder="e.g. Hyderabad, Jebel Ali, Mundra"
+                value={rfqDeliveryLocation}
+                onChange={(e) => setRfqDeliveryLocation(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+
+          <div className="row g-2 mb-3">
+            <div className="col-12 col-sm-6">
+              <label className="form-label small fw-semibold">Required Delivery Date *</label>
+              <input
+                type="date"
+                className="form-control"
+                value={rfqDeliveryDate}
+                onChange={(e) => setRfqDeliveryDate(e.target.value)}
+                required
+              />
+            </div>
+            <div className="col-12 col-sm-6">
+              <label className="form-label small fw-semibold">Packaging Preference</label>
+              <input
+                type="text"
+                className="form-control"
+                placeholder="e.g. 25 KG / 50 KG Bags, ISO Certified"
+                value={rfqPackaging}
+                onChange={(e) => setRfqPackaging(e.target.value)}
+              />
             </div>
           </div>
 

@@ -28,6 +28,18 @@ public class User {
     private String joined;
     private String kycStatus;
 
+    private String gstin;
+    private String pan;
+
+    @Column(columnDefinition = "TEXT")
+    private String address;
+
+    @Column(columnDefinition = "TEXT")
+    private String kycDocumentUrl;
+
+    private String commoditiesHandled;
+    private Boolean otpVerified;
+
     public User() {}
 
     public User(String id, String email, String password, String role, String name, String avatar, String redirect, String company, String phone, String country, String city, String status, String joined) {
@@ -88,4 +100,22 @@ public class User {
 
     public String getKycStatus() { return kycStatus; }
     public void setKycStatus(String kycStatus) { this.kycStatus = kycStatus; }
+
+    public String getGstin() { return gstin; }
+    public void setGstin(String gstin) { this.gstin = gstin; }
+
+    public String getPan() { return pan; }
+    public void setPan(String pan) { this.pan = pan; }
+
+    public String getAddress() { return address; }
+    public void setAddress(String address) { this.address = address; }
+
+    public String getKycDocumentUrl() { return kycDocumentUrl; }
+    public void setKycDocumentUrl(String kycDocumentUrl) { this.kycDocumentUrl = kycDocumentUrl; }
+
+    public String getCommoditiesHandled() { return commoditiesHandled; }
+    public void setCommoditiesHandled(String commoditiesHandled) { this.commoditiesHandled = commoditiesHandled; }
+
+    public Boolean getOtpVerified() { return otpVerified; }
+    public void setOtpVerified(Boolean otpVerified) { this.otpVerified = otpVerified; }
 }

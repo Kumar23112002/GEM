@@ -20,8 +20,16 @@ export default function AdminDashboard() {
   const [categories, setCategories] = useState([]);
   const [disputes, setDisputes] = useState([]);
   const [orders, setOrders] = useState([]);
+  const [rfqs, setRfqs] = useState([]);
+  const [negotiations, setNegotiations] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
   const [clientLeads, setClientLeads] = useState([]);
+
+  // Bulk import & Rules state
+  const [bulkImportOpen, setBulkImportOpen] = useState(false);
+  const [bulkCsvText, setBulkCsvText] = useState('Basmati 1121 Steam,soft,1650,500,25 MT,SKU-1121\nElectrolytic Copper Cathode,hard,3400,200,10 MT,SKU-CU01');
+  const [maxNegRounds, setMaxNegRounds] = useState('5');
+  const [quoteValidityDays, setQuoteValidityDays] = useState('14');
 
   // Filters
   const [userRoleFilter, setUserRoleFilter] = useState('all');
@@ -89,12 +97,14 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     async function loadData() {
-      const [st, u, c, d, o, a, leads] = await Promise.all([
+      const [st, u, c, d, o, r, negs, a, leads] = await Promise.all([
         api.getAdminStats(),
         api.getAdminUsers(),
         api.getCategories(),
         api.getDisputes(),
         api.getOrders(),
+        api.getRFQs(),
+        api.getNegotiations(),
         api.getAuditLogs(),
         api.getClientLeads(),
       ]);
@@ -103,11 +113,50 @@ export default function AdminDashboard() {
       setCategories(c);
       setDisputes(d);
       setOrders(o);
+      setRfqs(r || []);
+      setNegotiations(negs || []);
       setAuditLogs(a);
       setClientLeads(Array.isArray(leads) ? leads : []);
     }
     loadData();
   }, []);
+
+  const downloadCsv = (filename, headers, rows) => {
+    const csvLines = [
+      headers.join(','),
+      ...rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')),
+    ];
+    const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(`Exported ${filename} successfully!`);
+  };
+
+  const handleBulkCsvSubmit = async (e) => {
+    e.preventDefault();
+    const lines = bulkCsvText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const items = lines.map((line) => {
+      const [title, category = 'soft', price = '100', stock = '100', moq = '1 MT', sku = ''] = line.split(',').map((s) => s.trim());
+      return {
+        title,
+        category: category.toLowerCase(),
+        categoryName: category === 'hard' ? 'Hard Commodities' : category === 'retail' ? 'Retail Products' : 'Soft Commodities',
+        price: Number(price) || 100,
+        stock: Number(stock) || 100,
+        moq,
+        sku,
+        currency: 'AED',
+      };
+    }).filter((x) => x.title);
+    if (items.length === 0) return;
+    await api.adminBulkImportProducts(items);
+    setBulkImportOpen(false);
+    showToast(`Imported ${items.length} products into live catalog!`);
+  };
 
   const refreshClientLeads = async () => {
     const leads = await api.getClientLeads();
@@ -155,7 +204,9 @@ export default function AdminDashboard() {
   const navItems = [
     { id: 'overview', label: 'Platform Pulse', icon: 'fas fa-chart-pie' },
     { id: 'leads', label: 'Client Follow-Ups', icon: 'fas fa-headset', badge: clientLeads.filter((l) => l.status === 'new').length },
-    { id: 'users', label: 'User Directory', icon: 'fas fa-users-cog', badge: users.filter((u) => u.status === 'pending').length },
+    { id: 'users', label: 'User Directory', icon: 'fas fa-users-cog', badge: users.filter((u) => u.status === 'pending' || u.status === 'suspended').length },
+    { id: 'roles', label: 'Roles & Access', icon: 'fas fa-user-shield' },
+    { id: 'rfqs', label: 'RFQs & Negotiations', icon: 'fas fa-file-invoice-dollar', badge: rfqs.length },
     { id: 'categories', label: 'Commodity Sectors', icon: 'fas fa-folder-tree', badge: categories.length },
     { id: 'disputes', label: 'Escrow Disputes', icon: 'fas fa-gavel', badge: disputes.filter((d) => d.status === 'open').length },
     { id: 'orders', label: 'Global Trade Ledger', icon: 'fas fa-book-journal-whills', badge: orders.length },
@@ -688,19 +739,28 @@ export default function AdminDashboard() {
       {/* CATEGORIES TAB */}
       {activeTab === 'categories' && (
         <div className="card border-0 shadow-sm rounded-4 p-4" style={{ backgroundColor: colors.white }}>
-          <div className="d-flex justify-content-between align-items-center mb-4">
+          <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
             <div>
               <h4 className="fw-bold mb-1 text-dark">Marketplace Commodity Categories</h4>
               <p className="small text-muted mb-0">Organize taxonomy across retail goods and bulk trading sectors</p>
             </div>
-            <button
-              type="button"
-              className="btn text-white fw-bold"
-              style={{ backgroundColor: colors.primary }}
-              onClick={() => setCategoryModalOpen(true)}
-            >
-              + Add Category
-            </button>
+            <div className="d-flex gap-2">
+              <button
+                type="button"
+                className="btn btn-outline-success fw-semibold"
+                onClick={() => setBulkImportOpen(true)}
+              >
+                <i className="fas fa-file-csv me-1"></i> Bulk Upload (CSV)
+              </button>
+              <button
+                type="button"
+                className="btn text-white fw-bold"
+                style={{ backgroundColor: colors.primary }}
+                onClick={() => setCategoryModalOpen(true)}
+              >
+                + Add Category
+              </button>
+            </div>
           </div>
 
           <div className="table-responsive">
@@ -785,11 +845,24 @@ export default function AdminDashboard() {
       {/* ORDERS TAB (PLATFORM LEDGER) */}
       {activeTab === 'orders' && (
         <div className="card border-0 shadow-sm rounded-4 p-4" style={{ backgroundColor: colors.white }}>
-          <div className="d-flex justify-content-between align-items-center mb-4">
+          <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
             <div>
               <h4 className="fw-bold mb-1 text-dark">Platform Trade Settlement Ledger</h4>
               <p className="small text-muted mb-0">Total Commission Collected: <strong className="text-success">₹{totalCommissions.toLocaleString()}</strong></p>
             </div>
+            <button
+              type="button"
+              className="btn btn-sm btn-outline-success fw-semibold"
+              onClick={() =>
+                downloadCsv(
+                  'goeazymart-orders-report.csv',
+                  ['Order ID', 'Date', 'Buyer', 'Country', 'Seller', 'Product', 'Amount', 'Status'],
+                  orders.map((o) => [o.id, o.date, o.customer, o.buyerCountry, o.seller, o.product, o.amount, o.status])
+                )
+              }
+            >
+              <i className="fas fa-download me-1"></i> Export CSV Report
+            </button>
           </div>
 
           <div className="table-responsive">
@@ -1753,11 +1826,197 @@ export default function AdminDashboard() {
         </div>
       )}
 
+      {/* ROLES & ACCESS MATRIX TAB */}
+      {activeTab === 'roles' && (
+        <div className="card border-0 shadow-sm rounded-4 p-4" style={{ backgroundColor: colors.white }}>
+          <h4 className="fw-bold mb-1 text-dark">Role & Access Management (RBAC Matrix)</h4>
+          <p className="small text-muted mb-4">Full Access, Limited Access, and No Access matrix across platform modules</p>
+          <div className="table-responsive">
+            <table className="table table-bordered align-middle small mb-0 text-center">
+              <thead className="table-light">
+                <tr>
+                  <th className="text-start">Platform Module</th>
+                  <th>Super Admin</th>
+                  <th>Admin</th>
+                  <th>Moderator</th>
+                  <th>Support Team</th>
+                  <th>Viewer</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[
+                  ['User Management & KYC', 'Full', 'Full', 'Limited', 'Limited', 'Read'],
+                  ['Commodity & Catalog', 'Full', 'Full', 'Full', 'No', 'Read'],
+                  ['RFQ Management', 'Full', 'Full', 'Limited', 'Limited', 'Read'],
+                  ['Quotation Monitoring', 'Full', 'Full', 'Limited', 'No', 'Read'],
+                  ['Negotiation Monitoring', 'Full', 'Full', 'Limited', 'Limited', 'Read'],
+                  ['Order & Dispatch Ledger', 'Full', 'Full', 'No', 'Limited', 'Read'],
+                  ['Content Management (CMS)', 'Full', 'Full', 'Full', 'No', 'Read'],
+                  ['Reports & Analytics', 'Full', 'Full', 'Limited', 'Limited', 'Read'],
+                  ['Dispute Resolution', 'Full', 'Full', 'No', 'Full', 'Read'],
+                  ['System & Security Settings', 'Full', 'Limited', 'No', 'No', 'No'],
+                ].map(([mod, ...perms]) => (
+                  <tr key={mod}>
+                    <td className="text-start fw-semibold text-dark">{mod}</td>
+                    {perms.map((p, i) => (
+                      <td key={i}>
+                        <span
+                          className={`badge ${
+                            p === 'Full'
+                              ? 'bg-success-subtle text-success'
+                              : p === 'Limited'
+                              ? 'bg-warning-subtle text-warning'
+                              : p === 'Read'
+                              ? 'bg-info-subtle text-info'
+                              : 'bg-danger-subtle text-danger'
+                          }`}
+                        >
+                          {p === 'Full' ? '✓ Full Access' : p === 'Limited' ? '● Limited' : p === 'Read' ? '👁 View Only' : '✕ No Access'}
+                        </span>
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* RFQS & NEGOTIATIONS MONITORING TAB */}
+      {activeTab === 'rfqs' && (
+        <div className="d-flex flex-column gap-4">
+          <div className="card border-0 shadow-sm rounded-4 p-4" style={{ backgroundColor: colors.white }}>
+            <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+              <div>
+                <h4 className="fw-bold mb-1 text-dark">RFQ & Quotation Monitoring</h4>
+                <p className="small text-muted mb-0">Approve, flag, or export all bulk commodity tenders</p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-success fw-semibold"
+                onClick={() =>
+                  downloadCsv(
+                    'goeazymart-rfqs-report.csv',
+                    ['RFQ ID', 'Buyer', 'Company', 'Product', 'Qty', 'Quotes', 'Status'],
+                    rfqs.map((r) => [r.id, r.buyer, r.company, r.product, r.qty, r.quotes, r.status])
+                  )
+                }
+              >
+                <i className="fas fa-file-excel me-1"></i> Export RFQ CSV
+              </button>
+            </div>
+            <div className="table-responsive">
+              <table className="table align-middle table-hover small mb-0">
+                <thead className="table-light">
+                  <tr>
+                    <th>RFQ ID</th>
+                    <th>Buyer / Company</th>
+                    <th>Commodity</th>
+                    <th>Volume</th>
+                    <th>Quotes</th>
+                    <th>Status</th>
+                    <th>Admin Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rfqs.map((r) => (
+                    <tr key={r.id}>
+                      <td className="fw-bold">{r.id}</td>
+                      <td>{r.buyer} ({r.company})</td>
+                      <td className="fw-semibold">{r.product}</td>
+                      <td>{r.qty}</td>
+                      <td><span className="badge bg-primary-subtle text-primary">{r.quotes || 0} Quotes</span></td>
+                      <td><span className="badge bg-light text-dark border text-uppercase">{r.status}</span></td>
+                      <td>
+                        <div className="d-flex gap-1">
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline-success py-0.5 px-2"
+                            onClick={async () => {
+                              await api.updateRFQStatus(r.id, 'approved');
+                              setRfqs(await api.getRFQs());
+                              showToast(`RFQ ${r.id} approved!`);
+                            }}
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline-danger py-0.5 px-2"
+                            onClick={async () => {
+                              await api.updateRFQStatus(r.id, 'flagged');
+                              setRfqs(await api.getRFQs());
+                              showToast(`RFQ ${r.id} flagged for review.`, 'warning');
+                            }}
+                          >
+                            Flag
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="card border-0 shadow-sm rounded-4 p-4" style={{ backgroundColor: colors.white }}>
+            <h4 className="fw-bold mb-1 text-dark">Active Trade Negotiations Monitor</h4>
+            <p className="small text-muted mb-4">Monitor negotiation rounds (Max 5) and intervene or lock threads</p>
+            <div className="table-responsive">
+              <table className="table align-middle table-hover small mb-0">
+                <thead className="table-light">
+                  <tr>
+                    <th>Neg ID</th>
+                    <th>Product</th>
+                    <th>Buyer ↔ Seller</th>
+                    <th>Current Offer</th>
+                    <th>Rounds</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {negotiations.map((n) => (
+                    <tr key={n.id}>
+                      <td className="fw-bold">{n.id}</td>
+                      <td className="fw-semibold">{n.product}</td>
+                      <td>{n.buyer} ↔ {n.seller}</td>
+                      <td className="text-success fw-bold">{n.currentOffer}</td>
+                      <td><span className="badge bg-light text-dark border">{n.roundCount || 0} / {n.maxRounds || 5}</span></td>
+                      <td><span className="badge bg-light text-dark border text-uppercase">{n.status}</span></td>
+                      <td>
+                        {n.status !== 'closed' ? (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline-dark py-0.5 px-2"
+                            onClick={async () => {
+                              await api.adminLockNegotiation(n.id, 'Closed by Platform Admin');
+                              setNegotiations(await api.getNegotiations());
+                              showToast(`Negotiation ${n.id} locked/closed.`);
+                            }}
+                          >
+                            <i className="fas fa-lock me-1"></i> Lock / Close
+                          </button>
+                        ) : (
+                          <span className="text-muted">Locked</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* SETTINGS TAB */}
       {activeTab === 'settings' && (
         <div className="card border-0 shadow-sm rounded-4 p-4" style={{ backgroundColor: colors.white }}>
-          <h4 className="fw-bold mb-4 text-dark">Platform Fee Structure & Escrow Configuration</h4>
-          <form onSubmit={(e) => { e.preventDefault(); showToast('Platform configuration saved!'); }}>
+          <h4 className="fw-bold mb-4 text-dark">System Settings, Commissions & Negotiation Rules</h4>
+          <form onSubmit={(e) => { e.preventDefault(); showToast('Platform rules, notifications & commission settings saved!'); }}>
             <div className="row g-3 mb-4">
               <div className="col-12 col-md-4">
                 <label className="form-label small fw-semibold">Retail Commission Fee (%)</label>
@@ -1773,24 +2032,35 @@ export default function AdminDashboard() {
               </div>
             </div>
 
-            <h6 className="fw-bold text-dark mb-3">Active Settlement Gateways</h6>
+            <div className="row g-3 mb-4">
+              <div className="col-12 col-md-6">
+                <label className="form-label small fw-semibold">Max Negotiation Rounds (Configurable)</label>
+                <input type="number" className="form-control" min="1" max="10" value={maxNegRounds} onChange={(e) => setMaxNegRounds(e.target.value)} />
+              </div>
+              <div className="col-12 col-md-6">
+                <label className="form-label small fw-semibold">Default Quotation Validity (Days)</label>
+                <input type="number" className="form-control" min="1" max="90" value={quoteValidityDays} onChange={(e) => setQuoteValidityDays(e.target.value)} />
+              </div>
+            </div>
+
+            <h6 className="fw-bold text-dark mb-3">Notification Services & Security Policy</h6>
             <div className="d-flex flex-column gap-2 mb-4">
               <div className="form-check form-switch">
+                <input className="form-check-input" type="checkbox" id="smtp1" defaultChecked />
+                <label className="form-check-label small" htmlFor="smtp1">Email Notifications (SMTP) — RFQ, Quotation & Order Alerts</label>
+              </div>
+              <div className="form-check form-switch">
+                <input className="form-check-input" type="checkbox" id="sms1" defaultChecked />
+                <label className="form-check-label small" htmlFor="sms1">SMS / OTP Verification Service (Login, Registration & Reset)</label>
+              </div>
+              <div className="form-check form-switch">
                 <input className="form-check-input" type="checkbox" id="gw1" defaultChecked />
-                <label className="form-check-label small" htmlFor="gw1">Razorpay Institutional Escrow</label>
-              </div>
-              <div className="form-check form-switch">
-                <input className="form-check-input" type="checkbox" id="gw2" defaultChecked />
-                <label className="form-check-label small" htmlFor="gw2">National Automated Clearing House (NACH / RTGS)</label>
-              </div>
-              <div className="form-check form-switch">
-                <input className="form-check-input" type="checkbox" id="gw3" defaultChecked />
-                <label className="form-check-label small" htmlFor="gw3">Stripe Global Cross-border Currency Desk</label>
+                <label className="form-check-label small" htmlFor="gw1">Retail Payment Gateways (Razorpay, Cashfree, Stripe) — Disabled for Bulk Commodities</label>
               </div>
             </div>
 
             <button type="submit" className="btn text-white px-4 py-2 fw-semibold" style={{ backgroundColor: colors.primary }}>
-              Apply Commission Settings
+              Save Platform Rules & Settings
             </button>
           </form>
         </div>
@@ -2001,6 +2271,30 @@ export default function AdminDashboard() {
               {savingLead ? 'Saving...' : 'Save Follow-Up Update'}
             </button>
           </div>
+        </form>
+      </Modal>
+
+      {/* Bulk Commodity CSV Import Modal */}
+      <Modal
+        isOpen={bulkImportOpen}
+        onClose={() => setBulkImportOpen(false)}
+        title="Bulk Commodity Upload (CSV)"
+        maxWidth="560px"
+      >
+        <form onSubmit={handleBulkCsvSubmit}>
+          <div className="mb-2 small text-muted">
+            Format per line: <code>Title, Category (retail/soft/hard), Price, Stock, MOQ, SKU</code>
+          </div>
+          <textarea
+            className="form-control font-monospace small mb-3"
+            rows="6"
+            value={bulkCsvText}
+            onChange={(e) => setBulkCsvText(e.target.value)}
+            required
+          />
+          <button type="submit" className="btn text-white w-100 fw-semibold" style={{ backgroundColor: colors.primary }}>
+            Import Commodities to Live Catalog
+          </button>
         </form>
       </Modal>
     </DashboardLayout>

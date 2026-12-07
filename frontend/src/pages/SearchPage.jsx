@@ -21,9 +21,32 @@ export default function SearchPage() {
   const [searchQuery, setSearchQuery] = useState(queryParam);
   const [maxPrice, setMaxPrice] = useState(400000);
   const [minRating, setMinRating] = useState(0);
+  const [selectedPackSizes, setSelectedPackSizes] = useState([]);
+  const [selectedSeller, setSelectedSeller] = useState('all');
   const [sortBy, setSortBy] = useState('featured');
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [desktopFiltersOpen, setDesktopFiltersOpen] = useState(true);
+
+  const availablePackSizes = useMemo(() => {
+    const set = new Set(['1kg', '2kg', '5kg', '10kg']);
+    products.forEach((p) => {
+      if (p.packSizes) {
+        String(p.packSizes).split(',').forEach((s) => {
+          const clean = s.trim();
+          if (clean) set.add(clean);
+        });
+      }
+    });
+    return Array.from(set);
+  }, [products]);
+
+  const availableSellers = useMemo(() => {
+    const set = new Set();
+    products.forEach((p) => {
+      if (p.seller && p.seller.trim()) set.add(p.seller.trim());
+    });
+    return Array.from(set);
+  }, [products]);
 
   useEffect(() => {
     setSelectedCategory(searchParams.get('cat') || 'all');
@@ -65,6 +88,18 @@ export default function SearchPage() {
         // Rating match
         if (minRating > 0 && p.rating < minRating) return false;
 
+        // Pack Size match (for retail)
+        if (selectedPackSizes.length > 0) {
+          const pSizes = String(p.packSizes || '').toLowerCase();
+          const hasMatch = selectedPackSizes.some((sz) => pSizes.includes(sz.toLowerCase()));
+          if (!hasMatch) return false;
+        }
+
+        // Seller / Brand match
+        if (selectedSeller !== 'all' && (p.seller || '').trim() !== selectedSeller) {
+          return false;
+        }
+
         return true;
       })
       .sort((a, b) => {
@@ -73,7 +108,7 @@ export default function SearchPage() {
         if (sortBy === 'rating') return b.rating - a.rating;
         return a.id - b.id; // featured default
       });
-  }, [products, searchQuery, selectedCategory, maxPrice, minRating, sortBy]);
+  }, [products, searchQuery, selectedCategory, maxPrice, minRating, selectedPackSizes, selectedSeller, sortBy]);
 
   const handleCategorySelect = (cat) => {
     setSelectedCategory(cat);
@@ -90,6 +125,8 @@ export default function SearchPage() {
     setSearchQuery('');
     setMaxPrice(400000);
     setMinRating(0);
+    setSelectedPackSizes([]);
+    setSelectedSeller('all');
     setSortBy('featured');
     setSearchParams({});
   };
@@ -228,6 +265,54 @@ export default function SearchPage() {
                   </label>
                 </div>
               </div>
+
+              {/* Retail Pack Size Filter */}
+              {(selectedCategory === 'retail' || selectedCategory === 'all') && (
+                <div className="mb-4">
+                  <h6 className="fw-bold mb-2 small text-uppercase" style={{ color: colors.textDark }}>
+                    Pack Size (Retail)
+                  </h6>
+                  <div className="d-flex flex-wrap gap-1.5">
+                    {availablePackSizes.slice(0, 8).map((size) => {
+                      const active = selectedPackSizes.includes(size);
+                      return (
+                        <button
+                          key={size}
+                          type="button"
+                          onClick={() =>
+                            setSelectedPackSizes((prev) =>
+                              prev.includes(size) ? prev.filter((s) => s !== size) : [...prev, size]
+                            )
+                          }
+                          className={`btn btn-sm py-1 px-2 border ${active ? 'btn-success text-white fw-semibold' : 'btn-light text-dark'}`}
+                          style={{ fontSize: '11.5px' }}
+                        >
+                          {size}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Brand / Supplier Filter */}
+              {availableSellers.length > 0 && (
+                <div className="mb-2">
+                  <h6 className="fw-bold mb-2 small text-uppercase" style={{ color: colors.textDark }}>
+                    Brand / Verified Seller
+                  </h6>
+                  <select
+                    className="form-select form-select-sm shadow-none"
+                    value={selectedSeller}
+                    onChange={(e) => setSelectedSeller(e.target.value)}
+                  >
+                    <option value="all">All Brands & Mills</option>
+                    {availableSellers.map((s) => (
+                      <option key={s} value={s}>{s}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
           </aside>
           )}

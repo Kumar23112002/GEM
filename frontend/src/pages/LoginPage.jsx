@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { api } from '../services/api';
 import { colors } from '../theme/colors';
 import BrandLogo from '../components/common/BrandLogo';
+import Modal from '../components/common/Modal';
 
 export default function LoginPage() {
   const { login, loading } = useAuth();
@@ -15,6 +17,93 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
+
+  // Forgot Password + OTP Flow
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotStep, setForgotStep] = useState(1); // 1: identifier, 2: OTP, 3: new password
+  const [forgotIdentifier, setForgotIdentifier] = useState('');
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotOtp, setForgotOtp] = useState('');
+  const [demoOtpHint, setDemoOtpHint] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [forgotMsg, setForgotMsg] = useState('');
+  const [forgotError, setForgotError] = useState('');
+  const [forgotLoading, setForgotLoading] = useState(false);
+
+  const handleOpenForgot = () => {
+    setForgotOpen(true);
+    setForgotStep(1);
+    setForgotIdentifier(email || '');
+    setForgotEmail('');
+    setForgotOtp('');
+    setDemoOtpHint('');
+    setNewPassword('');
+    setConfirmNewPassword('');
+    setForgotMsg('');
+    setForgotError('');
+  };
+
+  const handleSendForgotOtp = async (e) => {
+    e.preventDefault();
+    setForgotError('');
+    setForgotMsg('');
+    setForgotLoading(true);
+    try {
+      const res = await api.forgotPassword(forgotIdentifier);
+      if (res?.success) {
+        setForgotEmail(res.email || forgotIdentifier);
+        setDemoOtpHint(res.demoOtp || '');
+        setForgotMsg(res.message || '6-digit verification OTP sent.');
+        setForgotStep(2);
+      } else {
+        setForgotError(res?.message || res?.error || 'Account not found.');
+      }
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
+  const handleVerifyForgotOtp = async (e) => {
+    e.preventDefault();
+    setForgotError('');
+    setForgotLoading(true);
+    try {
+      const res = await api.verifyOtp(forgotEmail, forgotOtp);
+      if (res?.success) {
+        setForgotMsg('OTP verified! Please enter your new password.');
+        setForgotStep(3);
+      } else {
+        setForgotError(res?.message || res?.error || 'Invalid or expired OTP.');
+      }
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
+  const handleResetPassword = async (e) => {
+    e.preventDefault();
+    setForgotError('');
+    if (newPassword !== confirmNewPassword) {
+      setForgotError('Passwords do not match.');
+      return;
+    }
+    setForgotLoading(true);
+    try {
+      const res = await api.resetPassword(forgotEmail, forgotOtp, newPassword);
+      if (res?.success) {
+        setEmail(forgotEmail);
+        setPassword('');
+        setForgotOpen(false);
+        setErrorMsg('');
+        window.alert(res.message || 'Password reset successful! Please sign in.');
+      } else {
+        setForgotError(res?.message || res?.error || 'Failed to reset password.');
+      }
+    } finally {
+      setForgotLoading(false);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -338,13 +427,14 @@ export default function LoginPage() {
                 </label>
               </div>
 
-              <Link
-                to="/contact"
-                className="text-decoration-none fw-medium"
-                style={{ color: '#64748b', fontSize: '12px' }}
+              <button
+                type="button"
+                onClick={handleOpenForgot}
+                className="btn btn-link p-0 text-decoration-none fw-semibold shadow-none border-0"
+                style={{ color: colors.primary, fontSize: '12px' }}
               >
-                Need help?
-              </Link>
+                Forgot Password?
+              </button>
             </div>
 
             {/* Submit Button */}
@@ -422,6 +512,125 @@ export default function LoginPage() {
           © 2026 Goeazymart · Global Commodities & Retail Marketplace
         </div>
       </div>
+
+      {/* Forgot Password Modal (OTP Verification -> Reset) */}
+      <Modal
+        isOpen={forgotOpen}
+        onClose={() => setForgotOpen(false)}
+        title="Reset Account Password"
+        maxWidth="440px"
+      >
+        <div>
+          <div className="d-flex justify-content-between align-items-center mb-3 small text-muted">
+            <span className={forgotStep >= 1 ? 'fw-bold text-success' : ''}>1. Account</span>
+            <span>→</span>
+            <span className={forgotStep >= 2 ? 'fw-bold text-success' : ''}>2. OTP Verify</span>
+            <span>→</span>
+            <span className={forgotStep >= 3 ? 'fw-bold text-success' : ''}>3. New Password</span>
+          </div>
+
+          {forgotError && (
+            <div className="alert alert-danger py-2 px-3 small mb-3">{forgotError}</div>
+          )}
+          {forgotMsg && (
+            <div className="alert alert-success py-2 px-3 small mb-3">{forgotMsg}</div>
+          )}
+          {demoOtpHint && forgotStep === 2 && (
+            <div className="alert alert-info py-2 px-3 small mb-3">
+              <strong>Verification OTP:</strong> <code>{demoOtpHint}</code> (valid 5 mins)
+            </div>
+          )}
+
+          {forgotStep === 1 && (
+            <form onSubmit={handleSendForgotOtp}>
+              <div className="mb-3">
+                <label className="form-label small fw-semibold">Registered Email or Mobile Number *</label>
+                <input
+                  type="text"
+                  className="form-control"
+                  placeholder="e.g. buyer@goeazymart.com"
+                  value={forgotIdentifier}
+                  onChange={(e) => setForgotIdentifier(e.target.value)}
+                  required
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={forgotLoading}
+                className="btn text-white w-100 fw-semibold"
+                style={{ backgroundColor: colors.primary }}
+              >
+                {forgotLoading ? 'Sending OTP...' : 'Send Verification OTP →'}
+              </button>
+            </form>
+          )}
+
+          {forgotStep === 2 && (
+            <form onSubmit={handleVerifyForgotOtp}>
+              <div className="mb-3">
+                <label className="form-label small fw-semibold">Enter 6-Digit OTP *</label>
+                <input
+                  type="text"
+                  className="form-control text-center fw-bold fs-5"
+                  placeholder="••••••"
+                  maxLength="6"
+                  value={forgotOtp}
+                  onChange={(e) => setForgotOtp(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="d-flex gap-2">
+                <button type="button" className="btn btn-outline-secondary" onClick={() => setForgotStep(1)}>
+                  ← Back
+                </button>
+                <button
+                  type="submit"
+                  disabled={forgotLoading}
+                  className="btn text-white flex-grow-1 fw-semibold"
+                  style={{ backgroundColor: colors.primary }}
+                >
+                  {forgotLoading ? 'Verifying...' : 'Verify OTP →'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {forgotStep === 3 && (
+            <form onSubmit={handleResetPassword}>
+              <div className="mb-3">
+                <label className="form-label small fw-semibold">New Password *</label>
+                <input
+                  type="password"
+                  className="form-control"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  minLength="4"
+                  required
+                />
+              </div>
+              <div className="mb-3">
+                <label className="form-label small fw-semibold">Confirm New Password *</label>
+                <input
+                  type="password"
+                  className="form-control"
+                  value={confirmNewPassword}
+                  onChange={(e) => setConfirmNewPassword(e.target.value)}
+                  minLength="4"
+                  required
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={forgotLoading}
+                className="btn text-white w-100 fw-semibold"
+                style={{ backgroundColor: colors.primary }}
+              >
+                {forgotLoading ? 'Saving Password...' : 'Reset Password & Sign In'}
+              </button>
+            </form>
+          )}
+        </div>
+      </Modal>
     </div>
   );
 }

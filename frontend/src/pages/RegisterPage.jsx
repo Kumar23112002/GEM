@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { api } from '../services/api';
 import { colors } from '../theme/colors';
 import BrandLogo from '../components/common/BrandLogo';
 
@@ -31,12 +32,20 @@ export default function RegisterPage() {
     country: 'India',
     categories: ['soft', 'retail'],
     volume: '100 MT - 500 MT',
+    kycDocumentUrl: '',
+    kycDocumentName: '',
     agreedToTerms: true,
   });
 
   const [errorMsg, setErrorMsg] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpVerified, setOtpVerified] = useState(false);
+  const [demoOtpHint, setDemoOtpHint] = useState('');
+  const [otpLoading, setOtpLoading] = useState(false);
+  const [sellerPendingReview, setSellerPendingReview] = useState(null);
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -70,6 +79,52 @@ export default function RegisterPage() {
     });
   };
 
+  const handleKycDocUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.type.startsWith('image/')) {
+      const cloudRes = await api.uploadImage(file);
+      if (cloudRes?.url) {
+        setFormData((prev) => ({ ...prev, kycDocumentUrl: cloudRes.url, kycDocumentName: file.name }));
+        return;
+      }
+    }
+    setFormData((prev) => ({ ...prev, kycDocumentUrl: `doc://${file.name}`, kycDocumentName: file.name }));
+  };
+
+  const handleSendRegOtp = async () => {
+    if (!formData.email) {
+      setErrorMsg('Please enter your email address first in Step 2.');
+      return;
+    }
+    setErrorMsg('');
+    setOtpLoading(true);
+    try {
+      const res = await api.sendRegistrationOtp(formData.email);
+      if (res?.success) {
+        setOtpSent(true);
+        setDemoOtpHint(res.demoOtp || '');
+      }
+    } finally {
+      setOtpLoading(false);
+    }
+  };
+
+  const handleVerifyRegOtp = async () => {
+    setErrorMsg('');
+    setOtpLoading(true);
+    try {
+      const res = await api.verifyOtp(formData.email, otpCode);
+      if (res?.success) {
+        setOtpVerified(true);
+      } else {
+        setErrorMsg(res?.message || 'Invalid OTP code.');
+      }
+    } finally {
+      setOtpLoading(false);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg('');
@@ -79,14 +134,25 @@ export default function RegisterPage() {
       return;
     }
 
+    if (!otpVerified) {
+      setErrorMsg('Please verify your email/mobile via OTP before completing registration.');
+      return;
+    }
+
     const payload = {
       ...formData,
       role: selectedRole,
+      commoditiesHandled: Array.isArray(formData.categories) ? formData.categories.join(', ') : 'soft, retail',
+      otpVerified: true,
     };
 
     const res = await register(payload);
     if (res.success && res.user) {
-      navigate(redirectUrl || res.user.redirect || '/buyer-dashboard');
+      if (res.pendingApproval || (res.user.role || '').toLowerCase() === 'seller') {
+        setSellerPendingReview(res.user);
+      } else {
+        navigate(redirectUrl || res.user.redirect || '/buyer-dashboard');
+      }
     } else {
       setErrorMsg(res.message || 'Registration failed');
     }
@@ -454,6 +520,25 @@ export default function RegisterPage() {
                 />
               </div>
 
+              {selectedRole === 'seller' && (
+                <div className="mb-3 p-3 rounded-3 bg-light border">
+                  <label className="form-label small fw-semibold d-block">
+                    Upload Verification Documents (GST / PAN / FSSAI Certificate)
+                  </label>
+                  <input
+                    type="file"
+                    accept="image/*,.pdf"
+                    className="form-control form-control-sm"
+                    onChange={handleKycDocUpload}
+                  />
+                  {formData.kycDocumentName && (
+                    <div className="small text-success fw-semibold mt-1">
+                      <i className="fas fa-check-circle me-1"></i> Attached: {formData.kycDocumentName}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="row g-3 mb-4">
                 <div className="col-12 col-sm-4">
                   <label className="form-label small fw-semibold">City *</label>
@@ -511,14 +596,42 @@ export default function RegisterPage() {
             </div>
           )}
 
-          {/* STEP 4: Review & Submit */}
-          {currentStep === 4 && (
+          {/* STEP 4: OTP Verification + Review & Submit */}
+          {sellerPendingReview ? (
+            <div className="text-center py-4">
+              <div
+                className="rounded-circle mx-auto mb-3 d-flex align-items-center justify-content-center"
+                style={{ width: '72px', height: '72px', backgroundColor: '#fffbeb', color: '#d97706', fontSize: '30px' }}
+              >
+                <i className="fas fa-hourglass-half"></i>
+              </div>
+              <span className="badge bg-warning text-dark px-3 py-2 mb-2 fw-bold">
+                UNDER ADMIN REVIEW (SUSPENDED BY DEFAULT)
+              </span>
+              <h3 className="fw-bold mb-2" style={{ color: colors.darkBlue }}>
+                Seller Application Submitted!
+              </h3>
+              <p className="text-muted small mx-auto mb-4" style={{ maxWidth: '500px' }}>
+                Your business profile (<strong>{sellerPendingReview.company || sellerPendingReview.name}</strong>) has been registered and submitted for Admin KYC verification. Until an Administrator activates your account, only Overview & Mill Profile/KYC are accessible.
+              </p>
+              <div className="d-flex justify-content-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => navigate('/login')}
+                  className="btn text-white px-4 py-2 fw-bold"
+                  style={{ backgroundColor: colors.primary }}
+                >
+                  Go to Sign In →
+                </button>
+              </div>
+            </div>
+          ) : currentStep === 4 && (
             <form onSubmit={handleSubmit}>
               <h4 className="fw-bold mb-3" style={{ color: colors.darkBlue }}>
-                Step 4: Review & Complete Registration
+                Step 4: OTP Verification & Final Submission
               </h4>
 
-              <div className="p-3 rounded-3 bg-light border mb-4 small">
+              <div className="p-3 rounded-3 bg-light border mb-3 small">
                 <div className="row g-2">
                   <div className="col-12 col-sm-6"><strong>Trading Role:</strong> <span className="text-uppercase text-success">{selectedRole}</span></div>
                   <div className="col-12 col-sm-6"><strong>Contact Name:</strong> {formData.firstName} {formData.lastName}</div>
@@ -528,6 +641,56 @@ export default function RegisterPage() {
                   <div className="col-12 col-sm-6"><strong>GSTIN / Tax ID:</strong> {formData.gstin || 'Pending'}</div>
                   <div className="col-12"><strong>Address:</strong> {formData.address}, {formData.city}, {formData.country}</div>
                 </div>
+              </div>
+
+              {/* OTP Verification Box */}
+              <div className="p-3 rounded-3 border mb-4" style={{ backgroundColor: otpVerified ? '#ecfdf5' : '#f8fafc', borderColor: otpVerified ? '#86efac' : colors.border }}>
+                <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                  <span className="small fw-bold text-dark">
+                    <i className={`fas ${otpVerified ? 'fa-check-circle text-success' : 'fa-shield-alt text-primary'} me-2`}></i>
+                    Email / Mobile OTP Verification *
+                  </span>
+                  {!otpVerified && (
+                    <button
+                      type="button"
+                      onClick={handleSendRegOtp}
+                      disabled={otpLoading}
+                      className="btn btn-sm btn-outline-success fw-semibold"
+                    >
+                      {otpLoading ? 'Sending...' : otpSent ? 'Resend OTP' : 'Send 6-Digit OTP'}
+                    </button>
+                  )}
+                </div>
+                {demoOtpHint && !otpVerified && (
+                  <div className="small text-primary mb-2">
+                    Verification OTP: <strong><code>{demoOtpHint}</code></strong>
+                  </div>
+                )}
+                {otpSent && !otpVerified && (
+                  <div className="input-group input-group-sm">
+                    <input
+                      type="text"
+                      className="form-control"
+                      placeholder="Enter 6-digit OTP"
+                      maxLength="6"
+                      value={otpCode}
+                      onChange={(e) => setOtpCode(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      onClick={handleVerifyRegOtp}
+                      disabled={otpLoading || !otpCode}
+                      className="btn btn-success fw-semibold"
+                    >
+                      Verify OTP
+                    </button>
+                  </div>
+                )}
+                {otpVerified && (
+                  <div className="small text-success fw-semibold">
+                    OTP Verified Successfully! You can now submit your registration.
+                  </div>
+                )}
               </div>
 
               <div className="form-check mb-4">

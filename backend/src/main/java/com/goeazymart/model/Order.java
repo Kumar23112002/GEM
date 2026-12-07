@@ -41,6 +41,29 @@ public class Order {
     private String expected;
     private Double commission;
 
+    @Column(length = 40)
+    private String orderType;
+
+    @Column(length = 100)
+    private String rfqId;
+
+    @Column(length = 100)
+    private String negotiationId;
+
+    @Column(columnDefinition = "TEXT")
+    private String invoiceUrl;
+
+    @Column(columnDefinition = "TEXT")
+    private String lrDocumentUrl;
+
+    @Column(columnDefinition = "TEXT")
+    private String dispatchNotes;
+
+    private Integer buyerRating;
+
+    @Column(columnDefinition = "TEXT")
+    private String buyerReview;
+
     public Order() {}
 
     public Order(String id, String customer, String buyerCountry, String seller, String sellerCountry, String product, Integer qty, Double amount, String status, String date, String payment, String carrier, String tracking, String expected, Double commission) {
@@ -117,4 +140,28 @@ public class Order {
 
     public Double getCommission() { return commission; }
     public void setCommission(Double commission) { this.commission = commission; }
+
+    public String getOrderType() { return orderType; }
+    public void setOrderType(String orderType) { this.orderType = orderType; }
+
+    public String getRfqId() { return rfqId; }
+    public void setRfqId(String rfqId) { this.rfqId = rfqId; }
+
+    public String getNegotiationId() { return negotiationId; }
+    public void setNegotiationId(String negotiationId) { this.negotiationId = negotiationId; }
+
+    public String getInvoiceUrl() { return invoiceUrl; }
+    public void setInvoiceUrl(String invoiceUrl) { this.invoiceUrl = invoiceUrl; }
+
+    public String getLrDocumentUrl() { return lrDocumentUrl; }
+    public void setLrDocumentUrl(String lrDocumentUrl) { this.lrDocumentUrl = lrDocumentUrl; }
+
+    public String getDispatchNotes() { return dispatchNotes; }
+    public void setDispatchNotes(String dispatchNotes) { this.dispatchNotes = dispatchNotes; }
+
+    public Integer getBuyerRating() { return buyerRating; }
+    public void setBuyerRating(Integer buyerRating) { this.buyerRating = buyerRating; }
+
+    public String getBuyerReview() { return buyerReview; }
+    public void setBuyerReview(String buyerReview) { this.buyerReview = buyerReview; }
 }

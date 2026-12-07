@@ -119,7 +119,22 @@ export default function SellerDashboard() {
   const [quoteModalRfq, setQuoteModalRfq] = useState(null);
   const [quotePrice, setQuotePrice] = useState('');
   const [quoteDeliveryDays, setQuoteDeliveryDays] = useState('20');
+  const [quoteGrade, setQuoteGrade] = useState('Grade A / Export Standard');
+  const [quotePaymentTerms, setQuotePaymentTerms] = useState('30% Advance / 70% LC');
+  const [quoteValidityDate, setQuoteValidityDate] = useState(new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
+  const [quotePackaging, setQuotePackaging] = useState('25 KG / 50 KG Export Bags');
   const [quoteNotes, setQuoteNotes] = useState('');
+
+  const [dispatchModalOrder, setDispatchModalOrder] = useState(null);
+  const [dispatchForm, setDispatchForm] = useState({
+    status: 'shipped',
+    carrier: '',
+    tracking: '',
+    expected: '',
+    invoiceUrl: '',
+    lrDocumentUrl: '',
+    dispatchNotes: '',
+  });
 
   const [payoutModalOpen, setPayoutModalOpen] = useState(false);
   const [payoutAmount, setPayoutAmount] = useState('50000');
@@ -215,9 +230,18 @@ export default function SellerDashboard() {
       ]);
       const myProducts = (allProds || []).filter((p) => isProductOwnedBySeller(p, currentUser));
       const myOrders = (allOrds || []).filter((o) => isOrderForSeller(o, currentUser));
+      const myRfqs = (r || []).filter((rfq) => {
+        if (!currentUser) return true;
+        if (!rfq.sellerId && !rfq.sellerEmail && !rfq.seller) return true;
+        if (rfq.sellerId && currentUser.id && String(rfq.sellerId) === String(currentUser.id)) return true;
+        if (rfq.sellerEmail && currentUser.email && rfq.sellerEmail.toLowerCase() === currentUser.email.toLowerCase()) return true;
+        if (rfq.seller && currentUser.name && rfq.seller.toLowerCase().includes(currentUser.name.toLowerCase())) return true;
+        if (rfq.seller && currentUser.company && currentUser.company.toLowerCase().includes(rfq.seller.toLowerCase())) return true;
+        return false;
+      });
       setProducts(myProducts);
       setOrders(myOrders);
-      setRfqs(r || []);
+      setRfqs(myRfqs);
       const negList = negs || [];
       setNegotiations(negList);
 
@@ -490,30 +514,87 @@ export default function SellerDashboard() {
     await api.updateOrderStatus(orderId, newStatus);
     const updated = await api.getOrders();
     setOrders((updated || []).filter((o) => isOrderForSeller(o, currentUser)));
-    setOrders(updated);
     showToast(`Order ${orderId} status changed to ${newStatus}`);
+  };
+
+  const handleOpenDispatchModal = (ord) => {
+    setDispatchModalOrder(ord);
+    setDispatchForm({
+      status: ord.status === 'pending' ? 'processing' : 'shipped',
+      carrier: ord.carrier || 'DHL / Maersk Logistics',
+      tracking: ord.tracking || `TRK${Date.now().toString().slice(-8)}`,
+      expected: ord.expected || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+      invoiceUrl: ord.invoiceUrl || '',
+      lrDocumentUrl: ord.lrDocumentUrl || '',
+      dispatchNotes: ord.dispatchNotes || '',
+    });
+  };
+
+  const handleDispatchDocUpload = async (field, e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.type.startsWith('image/')) {
+      const cloudRes = await api.uploadImage(file);
+      if (cloudRes?.url) {
+        setDispatchForm((prev) => ({ ...prev, [field]: cloudRes.url }));
+        showToast('Document uploaded to cloud storage!', 'success');
+        return;
+      }
+    }
+    setDispatchForm((prev) => ({ ...prev, [field]: `doc://${file.name}` }));
+    showToast(`Attached ${file.name}`, 'success');
+  };
+
+  const handleSaveDispatch = async (e) => {
+    e.preventDefault();
+    if (!dispatchModalOrder) return;
+    await api.updateOrderFulfillment(dispatchModalOrder.id, dispatchForm);
+    const updated = await api.getOrders();
+    setOrders((updated || []).filter((o) => isOrderForSeller(o, currentUser)));
+    setDispatchModalOrder(null);
+    showToast(`Order ${dispatchModalOrder.id} dispatch details & documents updated!`);
   };
 
   const handleSubmitQuote = async (e) => {
     e.preventDefault();
-    await api.updateRFQStatus(quoteModalRfq.id, 'negotiating');
+    await api.submitRfqQuote(quoteModalRfq.id, {
+      seller: currentUser?.name || 'Punjab Agro Mills',
+      sellerId: currentUser?.id ? String(currentUser.id) : 'U-1002',
+      sellerEmail: currentUser?.email || 'seller@goeazymart.com',
+      company: currentUser?.company || currentUser?.name || 'Punjab Agro Mills Pvt Ltd',
+      pricePerUnit: quotePrice,
+      currency: quoteModalRfq?.currency || 'AED',
+      grade: quoteGrade,
+      deliveryTimeDays: quoteDeliveryDays,
+      paymentTerms: quotePaymentTerms,
+      validityDate: quoteValidityDate,
+      packaging: quotePackaging,
+      notes: quoteNotes,
+    });
 
     // Create negotiation record in database
     await api.createNegotiation({
       seller: currentUser?.name || 'Punjab Agro Mills',
+      sellerId: currentUser?.id ? String(currentUser.id) : 'U-1002',
+      sellerEmail: currentUser?.email || 'seller@goeazymart.com',
       sellerAvatar: currentUser?.avatar || 'https://randomuser.me/api/portraits/men/32.jpg',
       company: currentUser?.company || 'Punjab Agro Mills Pvt Ltd',
-      buyer: quoteModalRfq.buyer || 'Me',
+      buyer: quoteModalRfq.buyer || 'Verified Buyer',
+      buyerId: quoteModalRfq.buyerId || '',
+      buyerEmail: quoteModalRfq.buyerEmail || '',
       buyerCompany: quoteModalRfq.company || 'My Trading Co',
       country: quoteModalRfq.country || 'India',
       product: quoteModalRfq.product,
       qty: quoteModalRfq.qty,
       rfqId: quoteModalRfq.id,
-      currentOffer: `₹${quotePrice}`,
-      yourOffer: quoteModalRfq.yourTarget || `₹${quotePrice}`,
+      grade: quoteGrade,
+      paymentTerms: quotePaymentTerms,
+      validityDate: quoteValidityDate,
+      currentOffer: `${quoteModalRfq?.currency || 'AED'} ${quotePrice}`,
+      yourOffer: quoteModalRfq.yourTarget || `${quoteModalRfq?.currency || 'AED'} ${quotePrice}`,
       status: 'active',
       online: true,
-      lastMessage: `Official Mill Quote: ₹${quotePrice} (${quoteDeliveryDays} days delivery). ${quoteNotes || ''}`,
+      lastMessage: `Official Mill Quote: ${quotePrice} (${quoteDeliveryDays} days delivery, ${quotePaymentTerms}). ${quoteNotes || ''}`,
       lastTime: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     });
 
@@ -521,10 +602,10 @@ export default function SellerDashboard() {
       api.getRFQs(),
       api.getNegotiations(),
     ]);
-    setRfqs(updatedRfqs);
+    setRfqs(updatedRfqs || []);
     setNegotiations(updatedNegs || []);
     setQuoteModalRfq(null);
-    showToast(`Quote of ₹${quotePrice} submitted to ${quoteModalRfq.buyer}! Negotiation thread created.`);
+    showToast(`Binding quotation submitted to ${quoteModalRfq.buyer}!`);
   };
 
   return (
@@ -1043,6 +1124,14 @@ export default function SellerDashboard() {
                               >
                                 <span><i className="fas fa-check-circle text-success me-2"></i> Delivered</span>
                                 {o.status === 'delivered' && <i className="fas fa-check small"></i>}
+                              </button>
+                            </li>
+                            <li>
+                              <button
+                                className="dropdown-item py-1 text-primary d-flex align-items-center"
+                                onClick={() => handleOpenDispatchModal(o)}
+                              >
+                                <i className="fas fa-file-invoice me-2"></i> Dispatch & Invoice/LR
                               </button>
                             </li>
                             <li><hr className="dropdown-divider my-1" /></li>
@@ -1674,41 +1763,94 @@ export default function SellerDashboard() {
         isOpen={Boolean(quoteModalRfq)}
         onClose={() => setQuoteModalRfq(null)}
         title={`Submit Binding Quote for ${quoteModalRfq?.product}`}
+        maxWidth="540px"
       >
         <form onSubmit={handleSubmitQuote}>
           <div className="p-3 bg-light rounded-3 mb-3 small">
             <div><strong>Buyer:</strong> {quoteModalRfq?.buyer} ({quoteModalRfq?.company})</div>
             <div><strong>Requested Volume:</strong> {quoteModalRfq?.qty}</div>
-            <div><strong>Buyer Target:</strong> {quoteModalRfq?.targetPrice || quoteModalRfq?.yourTarget}</div>
+            {quoteModalRfq?.grade && <div><strong>Requested Grade:</strong> {quoteModalRfq.grade}</div>}
+            {quoteModalRfq?.deliveryLocation && <div><strong>Delivery Location:</strong> {quoteModalRfq.deliveryLocation}</div>}
+            <div><strong>Buyer Target:</strong> {quoteModalRfq?.targetPrice || quoteModalRfq?.yourTarget || 'Open'}</div>
+          </div>
+
+          <div className="row g-2 mb-3">
+            <div className="col-6">
+              <label className="form-label small fw-semibold">Price per Unit ({quoteModalRfq?.currency || 'AED'}) *</label>
+              <input
+                type="text"
+                className="form-control"
+                placeholder="e.g. 1650"
+                value={quotePrice}
+                onChange={(e) => setQuotePrice(e.target.value)}
+                required
+              />
+            </div>
+            <div className="col-6">
+              <label className="form-label small fw-semibold">Grade / Purity *</label>
+              <input
+                type="text"
+                className="form-control"
+                value={quoteGrade}
+                onChange={(e) => setQuoteGrade(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+
+          <div className="row g-2 mb-3">
+            <div className="col-6">
+              <label className="form-label small fw-semibold">Delivery Timeline (Days) *</label>
+              <input
+                type="number"
+                className="form-control"
+                value={quoteDeliveryDays}
+                onChange={(e) => setQuoteDeliveryDays(e.target.value)}
+                required
+              />
+            </div>
+            <div className="col-6">
+              <label className="form-label small fw-semibold">Validity Date *</label>
+              <input
+                type="date"
+                className="form-control"
+                value={quoteValidityDate}
+                onChange={(e) => setQuoteValidityDate(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+
+          <div className="row g-2 mb-3">
+            <div className="col-6">
+              <label className="form-label small fw-semibold">Payment Terms *</label>
+              <select
+                className="form-select"
+                value={quotePaymentTerms}
+                onChange={(e) => setQuotePaymentTerms(e.target.value)}
+              >
+                <option value="Advance">100% Advance</option>
+                <option value="30% Advance / 70% LC">30% Advance / 70% LC</option>
+                <option value="Irrevocable LC">100% Irrevocable LC</option>
+                <option value="Escrow Milestone">Escrow Settlement</option>
+              </select>
+            </div>
+            <div className="col-6">
+              <label className="form-label small fw-semibold">Packaging Details</label>
+              <input
+                type="text"
+                className="form-control"
+                value={quotePackaging}
+                onChange={(e) => setQuotePackaging(e.target.value)}
+              />
+            </div>
           </div>
 
           <div className="mb-3">
-            <label className="form-label small fw-semibold">Your Binding Price Offer (₹) *</label>
-            <input
-              type="text"
-              className="form-control"
-              value={quotePrice}
-              onChange={(e) => setQuotePrice(e.target.value)}
-              required
-            />
-          </div>
-
-          <div className="mb-3">
-            <label className="form-label small fw-semibold">Delivery Timeline (Days) *</label>
-            <input
-              type="number"
-              className="form-control"
-              value={quoteDeliveryDays}
-              onChange={(e) => setQuoteDeliveryDays(e.target.value)}
-              required
-            />
-          </div>
-
-          <div className="mb-3">
-            <label className="form-label small fw-semibold">Quality Specifications & Terms</label>
+            <label className="form-label small fw-semibold">Quality Specifications & Notes</label>
             <textarea
               className="form-control"
-              rows="3"
+              rows="2"
               placeholder="e.g. FSSAI certified, moisture <12%, FOB Kandla port"
               value={quoteNotes}
               onChange={(e) => setQuoteNotes(e.target.value)}
@@ -1716,7 +1858,108 @@ export default function SellerDashboard() {
           </div>
 
           <button type="submit" className="btn text-white w-100 fw-semibold" style={{ backgroundColor: colors.primary }}>
-            Submit Binding Quote
+            Submit Binding Quotation
+          </button>
+        </form>
+      </Modal>
+
+      {/* Order Fulfillment & Dispatch Documents Modal */}
+      <Modal
+        isOpen={Boolean(dispatchModalOrder)}
+        onClose={() => setDispatchModalOrder(null)}
+        title={`Fulfill & Dispatch Order ${dispatchModalOrder?.id || ''}`}
+        maxWidth="520px"
+      >
+        <form onSubmit={handleSaveDispatch}>
+          <div className="row g-2 mb-3">
+            <div className="col-6">
+              <label className="form-label small fw-semibold">Order Status *</label>
+              <select
+                className="form-select"
+                value={dispatchForm.status}
+                onChange={(e) => setDispatchForm({ ...dispatchForm, status: e.target.value })}
+              >
+                <option value="processing">Processing</option>
+                <option value="shipped">Shipped / Dispatched</option>
+                <option value="delivered">Delivered</option>
+              </select>
+            </div>
+            <div className="col-6">
+              <label className="form-label small fw-semibold">Expected Delivery Date</label>
+              <input
+                type="date"
+                className="form-control"
+                value={dispatchForm.expected}
+                onChange={(e) => setDispatchForm({ ...dispatchForm, expected: e.target.value })}
+              />
+            </div>
+          </div>
+          <div className="row g-2 mb-3">
+            <div className="col-6">
+              <label className="form-label small fw-semibold">Logistics Carrier *</label>
+              <input
+                type="text"
+                className="form-control"
+                value={dispatchForm.carrier}
+                onChange={(e) => setDispatchForm({ ...dispatchForm, carrier: e.target.value })}
+                required
+              />
+            </div>
+            <div className="col-6">
+              <label className="form-label small fw-semibold">Tracking / AWB / LR No *</label>
+              <input
+                type="text"
+                className="form-control"
+                value={dispatchForm.tracking}
+                onChange={(e) => setDispatchForm({ ...dispatchForm, tracking: e.target.value })}
+                required
+              />
+            </div>
+          </div>
+          <div className="mb-3">
+            <label className="form-label small fw-semibold">Upload Commercial Invoice (Image/Link)</label>
+            <input
+              type="file"
+              accept="image/*,.pdf"
+              className="form-control form-control-sm mb-1"
+              onChange={(e) => handleDispatchDocUpload('invoiceUrl', e)}
+            />
+            <input
+              type="text"
+              className="form-control form-control-sm"
+              placeholder="Or paste Invoice URL"
+              value={dispatchForm.invoiceUrl}
+              onChange={(e) => setDispatchForm({ ...dispatchForm, invoiceUrl: e.target.value })}
+            />
+          </div>
+          <div className="mb-3">
+            <label className="form-label small fw-semibold">Upload Lorry Receipt (LR) / Packing List</label>
+            <input
+              type="file"
+              accept="image/*,.pdf"
+              className="form-control form-control-sm mb-1"
+              onChange={(e) => handleDispatchDocUpload('lrDocumentUrl', e)}
+            />
+            <input
+              type="text"
+              className="form-control form-control-sm"
+              placeholder="Or paste LR Document URL"
+              value={dispatchForm.lrDocumentUrl}
+              onChange={(e) => setDispatchForm({ ...dispatchForm, lrDocumentUrl: e.target.value })}
+            />
+          </div>
+          <div className="mb-3">
+            <label className="form-label small fw-semibold">Dispatch Notes</label>
+            <textarea
+              className="form-control"
+              rows="2"
+              placeholder="Container / vehicle no, seal id, port notes..."
+              value={dispatchForm.dispatchNotes}
+              onChange={(e) => setDispatchForm({ ...dispatchForm, dispatchNotes: e.target.value })}
+            />
+          </div>
+          <button type="submit" className="btn text-white w-100 fw-semibold" style={{ backgroundColor: colors.primary }}>
+            Save Dispatch & Fulfillment Details
           </button>
         </form>
       </Modal>

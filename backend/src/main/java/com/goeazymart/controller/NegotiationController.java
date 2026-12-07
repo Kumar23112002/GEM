@@ -48,7 +48,7 @@ public class NegotiationController {
 
     /** Accept, reject, counter, or reopen an active trade negotiation. */
     @PostMapping("/{id}/decision")
-    public ResponseEntity<Negotiation> handleDecision(
+    public ResponseEntity<?> handleDecision(
             @PathVariable String id,
             @RequestBody Map<String, Object> body
     ) {
@@ -57,9 +57,26 @@ public class NegotiationController {
         String amount = body.get("amount") != null ? String.valueOf(body.get("amount")) : null;
         String text = body.get("text") != null ? String.valueOf(body.get("text")) : null;
 
-        Negotiation updated = service.processNegotiationDecision(id, action, from, amount, text);
-        if (updated != null) {
-            return ResponseEntity.ok(updated);
+        try {
+            Negotiation updated = service.processNegotiationDecision(id, action, from, amount, text);
+            if (updated != null) {
+                return ResponseEntity.ok(updated);
+            }
+            return ResponseEntity.notFound().build();
+        } catch (IllegalStateException ex) {
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        }
+    }
+
+    /** Create direct Bulk Commodity Order from accepted negotiation (No payment gateway). */
+    @PostMapping("/{id}/create-order")
+    public ResponseEntity<?> createOrderFromNegotiation(
+            @PathVariable String id,
+            @RequestBody(required = false) Map<String, Object> body
+    ) {
+        com.goeazymart.model.Order created = service.createOrderFromNegotiation(id, body);
+        if (created != null) {
+            return ResponseEntity.ok(created);
         }
         return ResponseEntity.notFound().build();
     }

@@ -65,4 +65,29 @@ public class AdminController {
     public List<AuditLog> getAuditLogs() {
         return service.getAuditLogs();
     }
+
+    @GetMapping("/rfqs")
+    public List<com.goeazymart.model.Rfq> getAllRfqs() {
+        return service.getAllRfqs();
+    }
+
+    @PutMapping("/rfqs/{id}/status")
+    public ResponseEntity<?> updateRfqStatus(@PathVariable(name = "id") String id, @RequestBody Map<String, String> body) {
+        com.goeazymart.model.Rfq updated = service.updateRfqStatus(id, body.get("status"));
+        if (updated != null) return ResponseEntity.ok(updated);
+        return ResponseEntity.notFound().build();
+    }
+
+    @PostMapping("/products/bulk")
+    public ResponseEntity<?> bulkImportProducts(@RequestBody List<com.goeazymart.model.Product> products) {
+        return ResponseEntity.ok(service.bulkImportProducts(products));
+    }
+
+    @PostMapping("/negotiations/{id}/lock")
+    public ResponseEntity<?> lockNegotiation(@PathVariable(name = "id") String id, @RequestBody(required = false) Map<String, String> body) {
+        String reason = body != null ? body.get("reason") : "Negotiation locked/closed by Admin.";
+        com.goeazymart.model.Negotiation updated = service.processNegotiationDecision(id, "lock", "admin", null, reason);
+        if (updated != null) return ResponseEntity.ok(updated);
+        return ResponseEntity.notFound().build();
+    }
 }

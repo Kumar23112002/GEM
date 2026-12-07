@@ -9,6 +9,7 @@ import jakarta.annotation.PostConstruct;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 @Transactional
@@ -167,12 +168,94 @@ public class MarketplaceService {
         return null;
     }
 
+    // ==================== AUTH OTP & PASSWORD RESET ====================
+    private static class OtpEntry {
+        final String code;
+        final long expiresAt;
+        OtpEntry(String code, long expiresAt) { this.code = code; this.expiresAt = expiresAt; }
+    }
+    private final Map<String, OtpEntry> otpStore = new ConcurrentHashMap<>();
+
+    public Map<String, Object> requestPasswordResetOtp(String identifier) {
+        if (identifier == null || identifier.trim().isEmpty()) {
+            return Map.of("success", false, "message", "Email or phone number is required.");
+        }
+        String clean = identifier.trim().toLowerCase();
+        Optional<User> userOpt = userRepository.findByEmailIgnoreCase(clean);
+        if (userOpt.isEmpty()) {
+            userOpt = userRepository.findAll().stream()
+                    .filter(u -> u.getPhone() != null && u.getPhone().replaceAll("\\s+", "").equals(clean.replaceAll("\\s+", "")))
+                    .findFirst();
+        }
+        if (userOpt.isEmpty()) {
+            return Map.of("success", false, "message", "No account found matching that email or phone number.");
+        }
+        User u = userOpt.get();
+        String code = String.format("%06d", new Random().nextInt(1000000));
+        otpStore.put(u.getEmail().toLowerCase(), new OtpEntry(code, System.currentTimeMillis() + 5 * 60 * 1000));
+        return Map.of(
+                "success", true,
+                "email", u.getEmail(),
+                "demoOtp", code,
+                "message", "6-digit verification OTP sent to " + u.getEmail()
+        );
+    }
+
+    public Map<String, Object> requestRegistrationOtp(String email) {
+        if (email == null || email.trim().isEmpty()) {
+            return Map.of("success", false, "message", "Email is required for OTP verification.");
+        }
+        String clean = email.trim().toLowerCase();
+        String code = String.format("%06d", new Random().nextInt(1000000));
+        otpStore.put("REG:" + clean, new OtpEntry(code, System.currentTimeMillis() + 10 * 60 * 1000));
+        return Map.of(
+                "success", true,
+                "email", clean,
+                "demoOtp", code,
+                "message", "Verification OTP sent to " + clean
+        );
+    }
+
+    public boolean verifyOtpCode(String key, String code) {
+        if (key == null || code == null) return false;
+        OtpEntry entry = otpStore.get(key.trim().toLowerCase());
+        if (entry == null) {
+            entry = otpStore.get("REG:" + key.trim().toLowerCase());
+        }
+        if (entry == null || System.currentTimeMillis() > entry.expiresAt) return false;
+        return entry.code.equals(code.trim());
+    }
+
+    public Map<String, Object> resetPasswordWithOtp(String email, String otp, String newPassword) {
+        if (email == null || otp == null || newPassword == null || newPassword.trim().length() < 4) {
+            return Map.of("success", false, "message", "Valid email, OTP, and password (min 4 chars) are required.");
+        }
+        String clean = email.trim().toLowerCase();
+        OtpEntry entry = otpStore.get(clean);
+        if (entry == null || System.currentTimeMillis() > entry.expiresAt || !entry.code.equals(otp.trim())) {
+            return Map.of("success", false, "message", "Invalid or expired OTP code.");
+        }
+        Optional<User> opt = userRepository.findByEmailIgnoreCase(clean);
+        if (opt.isEmpty()) {
+            return Map.of("success", false, "message", "Account not found.");
+        }
+        User u = opt.get();
+        u.setPassword(newPassword.trim());
+        userRepository.save(u);
+        otpStore.remove(clean);
+        return Map.of("success", true, "message", "Password reset successful. Please sign in with your new password.");
+    }
+
     public User registerUser(User u) {
         if (u.getId() == null) {
             u.setId("U-" + System.currentTimeMillis());
         }
         if (u.getEmail() != null) {
             u.setEmail(u.getEmail().trim().toLowerCase());
+        }
+        if (u.getRedirect() == null || u.getRedirect().isEmpty()) {
+            String r = u.getRole() != null ? u.getRole().trim().toLowerCase() : "buyer";
+            u.setRedirect("seller".equals(r) ? "/seller-dashboard" : "admin".equals(r) ? "/admin-dashboard" : "/buyer-dashboard");
         }
         boolean isSeller = u.getRole() != null && "seller".equalsIgnoreCase(u.getRole().trim());
         if (u.getStatus() == null) {
@@ -214,7 +297,10 @@ public class MarketplaceService {
             o.setDate(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd")));
         }
         if (o.getStatus() == null) o.setStatus("processing");
-        if (o.getPayment() == null) o.setPayment("Paid");
+        if (o.getOrderType() == null || o.getOrderType().isEmpty()) o.setOrderType("retail");
+        if (o.getPayment() == null) {
+            o.setPayment("bulk_commodity".equalsIgnoreCase(o.getOrderType()) ? "Contract / No Gateway (Bulk RFQ)" : "Paid");
+        }
         if (o.getCarrier() == null) o.setCarrier("Express Logistics");
         if (o.getTracking() == null) o.setTracking("TRK" + System.currentTimeMillis());
         return orderRepository.save(o);
@@ -230,7 +316,32 @@ public class MarketplaceService {
         }).orElse(null);
     }
 
-    // ==================== RFQS ====================
+    public Order updateOrderFulfillment(String id, Map<String, Object> updates) {
+        return orderRepository.findById(id).map(o -> {
+            if (updates.get("status") != null) {
+                String st = String.valueOf(updates.get("status")).trim();
+                o.setStatus(st);
+                if ("cancelled".equalsIgnoreCase(st)) o.setPayment("Refunded");
+            }
+            if (updates.get("carrier") != null) o.setCarrier(String.valueOf(updates.get("carrier")).trim());
+            if (updates.get("tracking") != null) o.setTracking(String.valueOf(updates.get("tracking")).trim());
+            if (updates.get("expected") != null) o.setExpected(String.valueOf(updates.get("expected")).trim());
+            if (updates.get("invoiceUrl") != null) o.setInvoiceUrl(String.valueOf(updates.get("invoiceUrl")).trim());
+            if (updates.get("lrDocumentUrl") != null) o.setLrDocumentUrl(String.valueOf(updates.get("lrDocumentUrl")).trim());
+            if (updates.get("dispatchNotes") != null) o.setDispatchNotes(String.valueOf(updates.get("dispatchNotes")).trim());
+            return orderRepository.save(o);
+        }).orElse(null);
+    }
+
+    public Order submitOrderReview(String id, Integer rating, String review) {
+        return orderRepository.findById(id).map(o -> {
+            if (rating != null) o.setBuyerRating(Math.max(1, Math.min(5, rating)));
+            if (review != null) o.setBuyerReview(review.trim());
+            return orderRepository.save(o);
+        }).orElse(null);
+    }
+
+    // ==================== RFQS & QUOTATIONS ====================
     public List<Rfq> getAllRfqs() {
         return rfqRepository.findAll();
     }
@@ -240,6 +351,7 @@ public class MarketplaceService {
             r.setId("RFQ-" + (int)(500 + Math.random() * 500));
         }
         if (r.getStatus() == null) r.setStatus("pending");
+        if (r.getQuotes() == null) r.setQuotes(0);
         if (r.getReceived() == null) r.setReceived("Just now");
         if (r.getSent() == null) r.setSent("Just now");
         return rfqRepository.save(r);
@@ -250,6 +362,100 @@ public class MarketplaceService {
             r.setStatus(status);
             return rfqRepository.save(r);
         }).orElse(null);
+    }
+
+    public Rfq submitRfqQuote(String rfqId, Map<String, Object> quoteData) {
+        return rfqRepository.findById(rfqId).map(r -> {
+            List<Map<String, Object>> quotesList = new ArrayList<>(r.getQuotations() != null ? r.getQuotations() : List.of());
+            Map<String, Object> q = new HashMap<>(quoteData);
+            if (q.get("quoteId") == null || String.valueOf(q.get("quoteId")).isBlank()) {
+                q.put("quoteId", "QT-" + System.currentTimeMillis() % 100000);
+            }
+            q.put("status", "submitted");
+            q.put("submittedAt", LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd hh:mm a")));
+            quotesList.add(q);
+            r.setQuotations(quotesList);
+            r.setQuotes(quotesList.size());
+            if ("pending".equalsIgnoreCase(r.getStatus())) {
+                r.setStatus("quoted");
+            }
+            return rfqRepository.save(r);
+        }).orElse(null);
+    }
+
+    public Map<String, Object> acceptRfqQuote(String rfqId, String quoteId) {
+        Optional<Rfq> opt = rfqRepository.findById(rfqId);
+        if (opt.isEmpty()) return null;
+        Rfq r = opt.get();
+        List<Map<String, Object>> quotesList = new ArrayList<>(r.getQuotations() != null ? r.getQuotations() : List.of());
+        Map<String, Object> acceptedQuote = null;
+        for (Map<String, Object> q : quotesList) {
+            if (Objects.equals(String.valueOf(q.get("quoteId")), quoteId)) {
+                q.put("status", "accepted");
+                acceptedQuote = q;
+            } else if (!"accepted".equalsIgnoreCase(String.valueOf(q.get("status")))) {
+                q.put("status", "rejected");
+            }
+        }
+        r.setQuotations(quotesList);
+        r.setStatus("accepted");
+        rfqRepository.save(r);
+
+        // Create direct Bulk Commodity Order without any payment gateway
+        Order bulkOrder = new Order();
+        bulkOrder.setId("ORD-" + (int)(1000 + Math.random() * 9000));
+        bulkOrder.setOrderType("bulk_commodity");
+        bulkOrder.setRfqId(r.getId());
+        bulkOrder.setCustomer(r.getBuyer() != null ? r.getBuyer() : "Verified Buyer");
+        bulkOrder.setCustomerId(r.getBuyerId());
+        bulkOrder.setCustomerEmail(r.getBuyerEmail());
+        bulkOrder.setBuyerCountry(r.getCountry() != null ? r.getCountry() : "India");
+        bulkOrder.setSeller(acceptedQuote != null && acceptedQuote.get("seller") != null
+                ? String.valueOf(acceptedQuote.get("seller")) : (r.getSeller() != null ? r.getSeller() : "Punjab Agro Mills"));
+        bulkOrder.setSellerId(acceptedQuote != null && acceptedQuote.get("sellerId") != null
+                ? String.valueOf(acceptedQuote.get("sellerId")) : r.getSellerId());
+        bulkOrder.setSellerEmail(acceptedQuote != null && acceptedQuote.get("sellerEmail") != null
+                ? String.valueOf(acceptedQuote.get("sellerEmail")) : r.getSellerEmail());
+        bulkOrder.setSellerCountry("India");
+        bulkOrder.setProduct(r.getProduct() + (r.getQty() != null ? " (" + r.getQty() + ")" : ""));
+        bulkOrder.setQty(parseLeadingInt(r.getQty(), 1));
+        double unitPrice = acceptedQuote != null ? parseNumeric(String.valueOf(acceptedQuote.get("pricePerUnit")), 1000.0) : 1000.0;
+        bulkOrder.setAmount(Math.round(unitPrice * bulkOrder.getQty() * 100.0) / 100.0);
+        bulkOrder.setStatus("processing");
+        bulkOrder.setPayment("Direct Contract (No Gateway)");
+        bulkOrder.setDate(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd")));
+        bulkOrder.setCarrier("Bulk Freight / Logistics");
+        bulkOrder.setTracking("BLK" + System.currentTimeMillis());
+        if (acceptedQuote != null && acceptedQuote.get("deliveryTimeDays") != null) {
+            bulkOrder.setExpected(acceptedQuote.get("deliveryTimeDays") + " Days");
+        }
+        Order savedOrder = orderRepository.save(bulkOrder);
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("rfq", r);
+        result.put("order", savedOrder);
+        return result;
+    }
+
+    private int parseLeadingInt(String raw, int fallback) {
+        if (raw == null) return fallback;
+        try {
+            String digits = raw.replaceAll("[^0-9]", "");
+            if (digits.isEmpty()) return fallback;
+            return Math.max(1, Integer.parseInt(digits.substring(0, Math.min(digits.length(), 6))));
+        } catch (Exception e) {
+            return fallback;
+        }
+    }
+
+    private double parseNumeric(String raw, double fallback) {
+        if (raw == null) return fallback;
+        try {
+            String cleaned = raw.replaceAll("[^0-9.]", "");
+            return cleaned.isEmpty() ? fallback : Double.parseDouble(cleaned);
+        } catch (Exception e) {
+            return fallback;
+        }
     }
 
     // ==================== CATEGORIES ====================
@@ -506,7 +712,22 @@ public class MarketplaceService {
                     msg.put("type", "message");
                     msg.put("text", summaryText);
                     break;
+                case "lock":
+                case "close":
+                    neg.setStatus("closed");
+                    summaryText = (text != null && !text.trim().isEmpty())
+                            ? text.trim()
+                            : "Negotiation closed/locked by Platform Admin.";
+                    msg.put("type", "message");
+                    msg.put("text", summaryText);
+                    break;
                 default: // counter
+                    int currentRounds = neg.getRoundCount();
+                    int limitRounds = neg.getMaxRounds();
+                    if (currentRounds >= limitRounds) {
+                        throw new IllegalStateException("Maximum " + limitRounds + " negotiation rounds reached. Please Accept or Reject the current offer.");
+                    }
+                    neg.setRoundCount(currentRounds + 1);
                     neg.setStatus("active");
                     if (activeOffer != null && !activeOffer.isEmpty()) {
                         msg.put("amount", activeOffer);
@@ -517,8 +738,9 @@ public class MarketplaceService {
                     }
                     summaryText = (text != null && !text.trim().isEmpty())
                             ? text.trim()
-                            : "Submitted counter-offer of " + (activeOffer != null ? activeOffer : "revised terms") + ".";
+                            : "Round " + (currentRounds + 1) + "/" + limitRounds + ": Submitted counter-offer of " + (activeOffer != null ? activeOffer : "revised terms") + ".";
                     msg.put("type", "counter");
+                    msg.put("round", currentRounds + 1);
                     msg.put("text", summaryText);
                     break;
             }
@@ -533,6 +755,71 @@ public class MarketplaceService {
 
             return negotiationRepository.save(neg);
         }).orElse(null);
+    }
+
+    /** Creates a direct Bulk Commodity Order from an accepted negotiation (NO payment gateway). */
+    public Order createOrderFromNegotiation(String negId, Map<String, Object> extra) {
+        Optional<Negotiation> opt = negotiationRepository.findById(negId);
+        if (opt.isEmpty()) return null;
+        Negotiation neg = opt.get();
+
+        neg.setStatus("ordered");
+        negotiationRepository.save(neg);
+
+        if (neg.getRfqId() != null && !neg.getRfqId().isEmpty()) {
+            rfqRepository.findById(neg.getRfqId()).ifPresent(r -> {
+                r.setStatus("accepted");
+                rfqRepository.save(r);
+            });
+        }
+
+        Order order = new Order();
+        order.setId("ORD-" + (int)(1000 + Math.random() * 9000));
+        order.setOrderType("bulk_commodity");
+        order.setNegotiationId(neg.getId());
+        order.setRfqId(neg.getRfqId());
+        order.setCustomer(extra != null && extra.get("customer") != null
+                ? String.valueOf(extra.get("customer")) : (neg.getBuyer() != null ? neg.getBuyer() : "Verified Buyer"));
+        order.setCustomerId(extra != null && extra.get("customerId") != null
+                ? String.valueOf(extra.get("customerId")) : neg.getBuyerId());
+        order.setCustomerEmail(extra != null && extra.get("customerEmail") != null
+                ? String.valueOf(extra.get("customerEmail")) : neg.getBuyerEmail());
+        order.setBuyerCountry(neg.getCountry() != null ? neg.getCountry() : "India");
+        order.setSeller(neg.getSeller() != null ? neg.getSeller() : "Punjab Agro Mills");
+        order.setSellerId(neg.getSellerId());
+        order.setSellerEmail(neg.getSellerEmail());
+        order.setSellerCountry("India");
+        order.setProduct((neg.getProduct() != null ? neg.getProduct() : "Commodity") + (neg.getQty() != null ? " (" + neg.getQty() + ")" : ""));
+        int parsedQty = parseLeadingInt(neg.getQty(), 1);
+        order.setQty(parsedQty);
+        double unitPrice = parseNumeric(neg.getCurrentOffer(), 1000.0);
+        order.setAmount(Math.round(unitPrice * parsedQty * 100.0) / 100.0);
+        order.setStatus("processing");
+        order.setPayment("Direct Contract (No Gateway)");
+        order.setDate(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd")));
+        order.setCarrier("Bulk Commodity Freight");
+        order.setTracking("BLK" + System.currentTimeMillis());
+
+        return orderRepository.save(order);
+    }
+
+    public List<Product> bulkImportProducts(List<Product> items) {
+        if (items == null || items.isEmpty()) return List.of();
+        long base = System.currentTimeMillis();
+        for (int i = 0; i < items.size(); i++) {
+            Product p = items.get(i);
+            if (p.getId() == null) p.setId(base + i);
+            if (p.getCurrency() == null || p.getCurrency().trim().isEmpty()) p.setCurrency("AED");
+            if (p.getSeller() == null || p.getSeller().trim().isEmpty()) p.setSeller("Punjab Agro Mills");
+            if (p.getSellerId() == null || p.getSellerId().trim().isEmpty()) p.setSellerId("U-1002");
+            if (p.getSellerEmail() == null || p.getSellerEmail().trim().isEmpty()) p.setSellerEmail("seller@goeazymart.com");
+            if (p.getRating() == null) p.setRating(5.0);
+            if (p.getReviews() == null) p.setReviews(0);
+            if (p.getImg() == null || p.getImg().isBlank()) {
+                p.setImg("https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=600&q=80");
+            }
+        }
+        return productRepository.saveAll(items);
     }
 
     private void repairNegotiationsData() {

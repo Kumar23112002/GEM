@@ -36,4 +36,18 @@ public class RfqController {
         if (updated != null) return ResponseEntity.ok(updated);
         return ResponseEntity.notFound().build();
     }
+
+    @PostMapping("/{id}/quote")
+    public ResponseEntity<Rfq> submitQuote(@PathVariable String id, @RequestBody Map<String, Object> quoteBody) {
+        Rfq updated = service.submitRfqQuote(id, quoteBody);
+        if (updated != null) return ResponseEntity.ok(updated);
+        return ResponseEntity.notFound().build();
+    }
+
+    @PostMapping("/{id}/quotes/{quoteId}/accept")
+    public ResponseEntity<?> acceptQuote(@PathVariable String id, @PathVariable String quoteId) {
+        Map<String, Object> result = service.acceptRfqQuote(id, quoteId);
+        if (result != null) return ResponseEntity.ok(result);
+        return ResponseEntity.notFound().build();
+    }
 }

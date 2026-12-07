@@ -44,4 +44,20 @@ public class OrderController {
         if (updated != null) return ResponseEntity.ok(updated);
         return ResponseEntity.notFound().build();
     }
+
+    @PutMapping("/{id}/fulfill")
+    public ResponseEntity<Order> updateFulfillment(@PathVariable String id, @RequestBody Map<String, Object> body) {
+        Order updated = service.updateOrderFulfillment(id, body);
+        if (updated != null) return ResponseEntity.ok(updated);
+        return ResponseEntity.notFound().build();
+    }
+
+    @PutMapping("/{id}/review")
+    public ResponseEntity<Order> submitReview(@PathVariable String id, @RequestBody Map<String, Object> body) {
+        Integer rating = body.get("rating") != null ? Integer.valueOf(String.valueOf(body.get("rating"))) : 5;
+        String review = body.get("review") != null ? String.valueOf(body.get("review")) : "";
+        Order updated = service.submitOrderReview(id, rating, review);
+        if (updated != null) return ResponseEntity.ok(updated);
+        return ResponseEntity.notFound().build();
+    }
 }

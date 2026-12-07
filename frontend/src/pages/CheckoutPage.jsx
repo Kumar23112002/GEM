@@ -330,16 +330,20 @@ export default function CheckoutPage() {
 
               {/* Payment Methods */}
               <div className="card border-0 shadow-sm rounded-4 p-4 mb-4" style={{ backgroundColor: colors.white }}>
-                <h5 className="fw-bold mb-3 pb-2 border-bottom" style={{ color: colors.darkBlue }}>
-                  2. Escrow Payment Method
+                <h5 className="fw-bold mb-3 pb-2 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2" style={{ color: colors.darkBlue }}>
+                  <span>2. Retail Escrow Payment Method</span>
+                  <span className="badge bg-light text-muted border small fw-normal" style={{ fontSize: '11px' }}>
+                    Razorpay • Cashfree • Stripe
+                  </span>
                 </h5>
 
                 <div className="d-flex flex-column gap-3 mb-3">
                   {[
                     { id: 'card', icon: 'fa-credit-card', title: 'Credit / Debit Card', desc: 'Visa, MasterCard, RuPay, Amex' },
                     { id: 'upi', icon: 'fa-mobile-alt', title: 'UPI Instant Transfer', desc: 'Google Pay, PhonePe, Paytm, BHIM' },
-                    { id: 'netbanking', icon: 'fa-university', title: 'Corporate Net Banking / RTGS', desc: 'Direct bank transfer with escrow protection' },
-                    { id: 'cod', icon: 'fa-money-bill-wave', title: 'Cash on Delivery / LC at Sight', desc: 'Pay upon physical delivery and inspection' },
+                    { id: 'netbanking', icon: 'fa-university', title: 'Net Banking', desc: 'HDFC, ICICI, SBI, Axis & Corporate Banks' },
+                    { id: 'wallets', icon: 'fa-wallet', title: 'Digital Wallets', desc: 'Paytm Wallet, Amazon Pay, Mobikwik' },
+                    { id: 'cod', icon: 'fa-money-bill-wave', title: 'Cash on Delivery (Retail COD)', desc: 'Pay upon physical delivery and inspection' },
                   ].map((pm) => (
                     <label
                       key={pm.id}

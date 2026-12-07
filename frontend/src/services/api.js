@@ -58,17 +58,28 @@ if (!localStorage.getItem('gem_categories')) setStorage('categories', INITIAL_CA
  * and seamless fallback to LocalStorage mock database.
  */
 async function request(endpoint, options = {}, localFallback) {
+  const { strictHttp, ...fetchOpts } = options || {};
   try {
     const res = await fetch(`${API_BASE_URL}${endpoint}`, {
-      ...options,
+      ...fetchOpts,
       headers: {
         'Content-Type': 'application/json',
-        ...(options.headers || {})
+        ...(fetchOpts.headers || {})
       }
     });
-    if (!res.ok) throw new Error(`HTTP error ${res.status}`);
+    if (!res.ok) {
+      if (strictHttp) {
+        let errBody = null;
+        try { errBody = await res.json(); } catch {}
+        return { error: errBody?.error || errBody?.message || `HTTP error ${res.status}`, success: false };
+      }
+      throw new Error(`HTTP error ${res.status}`);
+    }
     return await res.json();
   } catch (err) {
+    if (strictHttp && !localFallback) {
+      return { error: err.message, success: false };
+    }
     // Transparently execute local fallback
     return await localFallback();
   }
@@ -278,6 +289,52 @@ export const api = {
     });
   },
 
+  async sendRegistrationOtp(email) {
+    return request('/auth/send-otp', { method: 'POST', body: JSON.stringify({ email }) }, () => {
+      const code = String(Math.floor(100000 + Math.random() * 900000));
+      setStorage(`otp_${email.trim().toLowerCase()}`, code);
+      return { success: true, email, demoOtp: code, message: `Verification OTP sent to ${email}` };
+    });
+  },
+
+  async forgotPassword(identifier) {
+    return request('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ identifier }), strictHttp: true }, () => {
+      const allUsers = [...DEMO_USERS, ...getStorage('registered_users', [])];
+      const clean = identifier.trim().toLowerCase();
+      const match = allUsers.find(u =>
+        (u.email && u.email.toLowerCase() === clean) ||
+        (u.phone && u.phone.replace(/\s+/g, '') === clean.replace(/\s+/g, ''))
+      );
+      if (!match) return { success: false, message: 'No account found matching that email or phone.' };
+      const code = String(Math.floor(100000 + Math.random() * 900000));
+      setStorage(`otp_${match.email.toLowerCase()}`, code);
+      return { success: true, email: match.email, demoOtp: code, message: `6-digit OTP sent to ${match.email}` };
+    });
+  },
+
+  async verifyOtp(email, otp) {
+    return request('/auth/verify-otp', { method: 'POST', body: JSON.stringify({ email, otp }), strictHttp: true }, () => {
+      const saved = getStorage(`otp_${String(email || '').trim().toLowerCase()}`, null);
+      if (saved && String(saved) === String(otp || '').trim()) {
+        return { success: true, message: 'OTP verified successfully.' };
+      }
+      return { success: false, message: 'Invalid or expired OTP code.' };
+    });
+  },
+
+  async resetPassword(email, otp, newPassword) {
+    return request('/auth/reset-password', { method: 'POST', body: JSON.stringify({ email, otp, newPassword }), strictHttp: true }, () => {
+      const clean = String(email || '').trim().toLowerCase();
+      const reg = getStorage('registered_users', []);
+      const idx = reg.findIndex(u => u.email && u.email.toLowerCase() === clean);
+      if (idx !== -1) {
+        reg[idx].password = newPassword;
+        setStorage('registered_users', reg);
+      }
+      return { success: true, message: 'Password reset successful! Please sign in.' };
+    });
+  },
+
   // ORDERS
   async getOrders(params = {}) {
     const query = new URLSearchParams(params).toString();
@@ -292,6 +349,32 @@ export const api = {
       if (o) {
         o.status = status;
         if (status === 'cancelled') o.payment = 'Refunded';
+        setStorage('orders', orders);
+      }
+      return o;
+    });
+  },
+
+  async updateOrderFulfillment(id, payload) {
+    return request(`/orders/${id}/fulfill`, { method: 'PUT', body: JSON.stringify(payload) }, () => {
+      const orders = getStorage('orders', INITIAL_ORDERS);
+      const o = orders.find(x => x.id === id);
+      if (o) {
+        Object.assign(o, payload);
+        if (payload.status === 'cancelled') o.payment = 'Refunded';
+        setStorage('orders', orders);
+      }
+      return o;
+    });
+  },
+
+  async submitOrderReview(id, rating, review) {
+    return request(`/orders/${id}/review`, { method: 'PUT', body: JSON.stringify({ rating, review }) }, () => {
+      const orders = getStorage('orders', INITIAL_ORDERS);
+      const o = orders.find(x => x.id === id);
+      if (o) {
+        o.buyerRating = rating;
+        o.buyerReview = review;
         setStorage('orders', orders);
       }
       return o;
@@ -343,12 +426,69 @@ export const api = {
         status: 'pending',
         received: 'Just now',
         sent: 'Just now',
-        deadline: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        quotes: 1
+        deadline: rfqData.requiredDeliveryDate || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+        quotes: 0,
+        quotations: [],
       };
       rfqs.unshift(newRFQ);
       setStorage('rfqs', rfqs);
       return newRFQ;
+    });
+  },
+
+  async submitRfqQuote(rfqId, quoteData) {
+    return request(`/rfqs/${rfqId}/quote`, { method: 'POST', body: JSON.stringify(quoteData) }, () => {
+      const rfqs = getStorage('rfqs', INITIAL_RFQS);
+      const r = rfqs.find(x => x.id === rfqId);
+      if (r) {
+        r.quotations = r.quotations || [];
+        r.quotations.push({
+          ...quoteData,
+          quoteId: `QT-${Date.now().toString().slice(-5)}`,
+          status: 'submitted',
+          submittedAt: 'Just now',
+        });
+        r.quotes = r.quotations.length;
+        if (r.status === 'pending') r.status = 'quoted';
+        setStorage('rfqs', rfqs);
+      }
+      return r;
+    });
+  },
+
+  async acceptRfqQuote(rfqId, quoteId) {
+    return request(`/rfqs/${rfqId}/quotes/${quoteId}/accept`, { method: 'POST' }, () => {
+      const rfqs = getStorage('rfqs', INITIAL_RFQS);
+      const r = rfqs.find(x => x.id === rfqId);
+      if (!r) return null;
+      const accepted = (r.quotations || []).find(q => q.quoteId === quoteId);
+      r.quotations = (r.quotations || []).map(q => ({
+        ...q,
+        status: q.quoteId === quoteId ? 'accepted' : 'rejected',
+      }));
+      r.status = 'accepted';
+      setStorage('rfqs', rfqs);
+
+      const orders = getStorage('orders', INITIAL_ORDERS);
+      const newOrder = {
+        id: `ORD-${Math.floor(1000 + Math.random() * 9000)}`,
+        orderType: 'bulk_commodity',
+        rfqId: r.id,
+        customer: r.buyer || 'Verified Buyer',
+        customerEmail: r.buyerEmail || '',
+        seller: accepted?.seller || r.seller || 'Punjab Agro Mills',
+        sellerId: accepted?.sellerId || r.sellerId || 'U-1002',
+        sellerEmail: accepted?.sellerEmail || r.sellerEmail || 'seller@goeazymart.com',
+        product: `${r.product} (${r.qty})`,
+        qty: parseInt(String(r.qty || '1').replace(/\D/g, ''), 10) || 1,
+        amount: Number(accepted?.pricePerUnit || 1600) * (parseInt(String(r.qty || '1').replace(/\D/g, ''), 10) || 1),
+        status: 'processing',
+        payment: 'Direct Contract (No Gateway)',
+        date: new Date().toISOString().split('T')[0],
+      };
+      orders.unshift(newOrder);
+      setStorage('orders', orders);
+      return { rfq: r, order: newOrder };
     });
   },
 
@@ -395,10 +535,13 @@ export const api = {
   },
 
   async decideNegotiation(negId, action, from = 'buyer', amount = null, text = null) {
-    return request(`/negotiations/${negId}/decision`, { method: 'POST', body: JSON.stringify({ action, from, amount, text }) }, () => {
+    return request(`/negotiations/${negId}/decision`, { method: 'POST', body: JSON.stringify({ action, from, amount, text }), strictHttp: true }, () => {
       const negs = getStorage('negotiations', INITIAL_NEGOTIATIONS);
       const neg = negs.find(n => n.id === negId);
       if (neg) {
+        if (action === 'counter' && (neg.roundCount || 0) >= (neg.maxRounds || 5)) {
+          return { error: `Maximum ${neg.maxRounds || 5} negotiation rounds reached. Please Accept or Reject.` };
+        }
         const timeNow = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         const offerVal = amount || neg.currentOffer || neg.yourOffer;
         let msgType = action === 'counter' ? 'counter' : action === 'accept' ? 'accept' : action === 'reject' ? 'reject' : 'message';
@@ -413,13 +556,17 @@ export const api = {
         } else if (action === 'reopen') {
           neg.status = 'active';
           msgText = msgText || 'Negotiation reopened for revised terms.';
+        } else if (action === 'lock' || action === 'close') {
+          neg.status = 'closed';
+          msgText = msgText || 'Negotiation locked by Admin.';
         } else {
+          neg.roundCount = (neg.roundCount || 0) + 1;
           neg.status = 'active';
           if (offerVal) {
             neg.currentOffer = offerVal;
             if (from !== 'seller') neg.yourOffer = offerVal;
           }
-          msgText = msgText || `Submitted counter-offer of ${offerVal}.`;
+          msgText = msgText || `Round ${neg.roundCount}/${neg.maxRounds || 5}: Submitted counter-offer of ${offerVal}.`;
         }
         neg.thread = neg.thread || [];
         neg.thread.push({ from, text: msgText, time: timeNow, type: msgType, amount: offerVal });
@@ -429,6 +576,35 @@ export const api = {
         setStorage('negotiations', negs);
       }
       return neg;
+    });
+  },
+
+  async createOrderFromNegotiation(negId, extra = {}) {
+    return request(`/negotiations/${negId}/create-order`, { method: 'POST', body: JSON.stringify(extra) }, () => {
+      const negs = getStorage('negotiations', INITIAL_NEGOTIATIONS);
+      const neg = negs.find(n => n.id === negId);
+      if (neg) {
+        neg.status = 'ordered';
+        setStorage('negotiations', negs);
+      }
+      const orders = getStorage('orders', INITIAL_ORDERS);
+      const newOrder = {
+        id: `ORD-${Math.floor(1000 + Math.random() * 9000)}`,
+        orderType: 'bulk_commodity',
+        negotiationId: negId,
+        customer: extra.customer || neg?.buyer || 'Verified Buyer',
+        customerEmail: extra.customerEmail || '',
+        seller: neg?.seller || 'Punjab Agro Mills',
+        product: `${neg?.product || 'Commodity'} (${neg?.qty || 'Bulk'})`,
+        qty: parseInt(String(neg?.qty || '1').replace(/\D/g, ''), 10) || 1,
+        amount: Number(String(neg?.currentOffer || '1000').replace(/[^0-9.]/g, '')) || 1000,
+        status: 'processing',
+        payment: 'Direct Contract (No Gateway)',
+        date: new Date().toISOString().split('T')[0],
+      };
+      orders.unshift(newOrder);
+      setStorage('orders', orders);
+      return newOrder;
     });
   },
 
@@ -648,6 +824,29 @@ export const api = {
 
   async getAuditLogs() {
     return request('/admin/audit', {}, () => getStorage('audit', INITIAL_AUDIT_LOGS));
+  },
+
+  async adminBulkImportProducts(productsList) {
+    invalidateProductsCache();
+    return request('/admin/products/bulk', { method: 'POST', body: JSON.stringify(productsList) }, () => {
+      const existing = getStorage('products', INITIAL_PRODUCTS);
+      const added = (productsList || []).map((p, i) => ({ ...p, id: Date.now() + i }));
+      setStorage('products', [...added, ...existing]);
+      return added;
+    });
+  },
+
+  async adminLockNegotiation(id, reason) {
+    return request(`/admin/negotiations/${id}/lock`, { method: 'POST', body: JSON.stringify({ reason }) }, () => {
+      const negs = getStorage('negotiations', INITIAL_NEGOTIATIONS);
+      const neg = negs.find(n => n.id === id);
+      if (neg) {
+        neg.status = 'closed';
+        neg.lastMessage = reason || 'Negotiation closed by Admin.';
+        setStorage('negotiations', negs);
+      }
+      return neg;
+    });
   },
 
   async getCategories() {

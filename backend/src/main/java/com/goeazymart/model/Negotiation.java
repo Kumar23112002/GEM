@@ -35,6 +35,28 @@ public class Negotiation {
     private String currentOffer;
     private String yourOffer;
 
+    private Integer roundCount = 0;
+    private Integer maxRounds = 5;
+    private String validityDate;
+    private String grade;
+    private String deliveryLocation;
+    private String paymentTerms;
+
+    @Column(length = 100)
+    private String sellerId;
+
+    @Column(length = 150)
+    private String sellerEmail;
+
+    @Column(length = 100)
+    private String buyerId;
+
+    @Column(length = 150)
+    private String buyerEmail;
+
+    @Column(length = 10)
+    private String currency;
+
     @Column(columnDefinition = "TEXT")
     private String threadJson;
 
@@ -121,6 +143,39 @@ public class Negotiation {
 
     public String getYourOffer() { return yourOffer; }
     public void setYourOffer(String yourOffer) { this.yourOffer = yourOffer; }
+
+    public Integer getRoundCount() { return roundCount != null ? roundCount : 0; }
+    public void setRoundCount(Integer roundCount) { this.roundCount = roundCount; }
+
+    public Integer getMaxRounds() { return maxRounds != null && maxRounds > 0 ? maxRounds : 5; }
+    public void setMaxRounds(Integer maxRounds) { this.maxRounds = maxRounds; }
+
+    public String getValidityDate() { return validityDate; }
+    public void setValidityDate(String validityDate) { this.validityDate = validityDate; }
+
+    public String getGrade() { return grade; }
+    public void setGrade(String grade) { this.grade = grade; }
+
+    public String getDeliveryLocation() { return deliveryLocation; }
+    public void setDeliveryLocation(String deliveryLocation) { this.deliveryLocation = deliveryLocation; }
+
+    public String getPaymentTerms() { return paymentTerms; }
+    public void setPaymentTerms(String paymentTerms) { this.paymentTerms = paymentTerms; }
+
+    public String getSellerId() { return sellerId; }
+    public void setSellerId(String sellerId) { this.sellerId = sellerId; }
+
+    public String getSellerEmail() { return sellerEmail; }
+    public void setSellerEmail(String sellerEmail) { this.sellerEmail = sellerEmail; }
+
+    public String getBuyerId() { return buyerId; }
+    public void setBuyerId(String buyerId) { this.buyerId = buyerId; }
+
+    public String getBuyerEmail() { return buyerEmail; }
+    public void setBuyerEmail(String buyerEmail) { this.buyerEmail = buyerEmail; }
+
+    public String getCurrency() { return currency; }
+    public void setCurrency(String currency) { this.currency = currency; }
 
     public String getThreadJson() { return threadJson; }
     public void setThreadJson(String threadJson) { this.threadJson = threadJson; }

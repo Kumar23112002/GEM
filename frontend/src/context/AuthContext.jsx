@@ -42,8 +42,11 @@ export function AuthProvider({ children }) {
     try {
       const res = await api.register(userData);
       if (res.success && res.user) {
-        setCurrentUser(res.user);
-        return { success: true, user: res.user };
+        const isSellerPending = (res.user.role || '').toLowerCase() === 'seller' && res.user.status === 'suspended';
+        if (!isSellerPending) {
+          setCurrentUser(res.user);
+        }
+        return { success: true, user: res.user, pendingApproval: isSellerPending };
       }
       return { success: false, message: res.message || 'Registration failed' };
     } finally {

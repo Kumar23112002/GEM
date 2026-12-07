@@ -40,6 +40,10 @@ export default function BuyerDashboard() {
   const [addressModalOpen, setAddressModalOpen] = useState(false);
   const [newAddress, setNewAddress] = useState({ label: 'Home', name: '', phone: '', address: '', city: '', state: '', zip: '', country: 'India', isDefault: false });
   const [viewQuotesRfq, setViewQuotesRfq] = useState(null);
+  const [shortlistedQuoteIds, setShortlistedQuoteIds] = useState([]);
+  const [reviewOrder, setReviewOrder] = useState(null);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewText, setReviewText] = useState('');
 
   // Payment Methods State & Modals
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
@@ -84,8 +88,15 @@ export default function BuyerDashboard() {
         if (o.customer && currentUser.name && o.customer.toLowerCase().includes(currentUser.name.toLowerCase())) return true;
         return !o.customerId && !o.customerEmail;
       });
+      const myRfqs = (r || []).filter((rfq) => {
+        if (!currentUser) return true;
+        if (rfq.buyerId && String(rfq.buyerId) === String(currentUser.id)) return true;
+        if (rfq.buyerEmail && currentUser.email && rfq.buyerEmail.toLowerCase() === currentUser.email.toLowerCase()) return true;
+        if (rfq.buyer && currentUser.name && rfq.buyer.toLowerCase().includes(currentUser.name.toLowerCase())) return true;
+        return !rfq.buyerId && !rfq.buyerEmail && currentUser.email === 'buyer@goeazymart.com';
+      });
       setOrders(myOrders);
-      setRfqs(r || []);
+      setRfqs(myRfqs);
       const negList = neg || [];
       setNegotiations(negList);
       if (negList.length > 0) {
@@ -122,21 +133,29 @@ export default function BuyerDashboard() {
     return o.status === orderFilter;
   });
 
-  const handleProceedNegOrder = (neg) => {
-    const rawNum = String(neg?.currentOffer || '0').replace(/[^0-9.]/g, '');
-    const parsedPrice = Number(rawNum) || 1000;
-    addToCart(
-      {
-        id: neg.id,
-        title: `${neg.product} (${neg.qty})`,
-        price: parsedPrice,
-        seller: neg.seller,
-        img: neg.sellerAvatar || 'https://randomuser.me/api/portraits/men/32.jpg',
-        categoryName: 'Negotiated Contract',
-      },
-      1
-    );
-    navigate('/checkout');
+  const handleProceedNegOrder = async (neg) => {
+    const createdOrder = await api.createOrderFromNegotiation(neg.id, {
+      customer: currentUser?.name || neg.buyer || 'Verified Buyer',
+      customerId: currentUser?.id ? String(currentUser.id) : '',
+      customerEmail: currentUser?.email || '',
+    });
+    const [updatedOrders, updatedNegs, updatedRfqs] = await Promise.all([
+      api.getOrders(),
+      api.getNegotiations(),
+      api.getRFQs(),
+    ]);
+    const myOrders = (updatedOrders || []).filter((o) => {
+      if (!currentUser) return true;
+      if (o.customerId && String(o.customerId) === String(currentUser.id)) return true;
+      if (o.customerEmail && currentUser.email && o.customerEmail.toLowerCase() === currentUser.email.toLowerCase()) return true;
+      if (o.customer && currentUser.name && o.customer.toLowerCase().includes(currentUser.name.toLowerCase())) return true;
+      return !o.customerId && !o.customerEmail;
+    });
+    setOrders(myOrders);
+    setNegotiations(updatedNegs || []);
+    setRfqs(updatedRfqs || rfqs);
+    setActiveTab('orders');
+    showToast(`Bulk Commodity Contract Order ${createdOrder?.id || ''} created directly! (No payment gateway required)`);
   };
 
   const handleStartNegotiationFromQuote = async (rfq, sellerName, companyName, quoteOffer) => {
@@ -274,12 +293,48 @@ export default function BuyerDashboard() {
     showToast('Default payment method updated!');
   };
 
-  const handleAcceptQuote = async (rfqId) => {
+  const handleAcceptQuote = async (rfqId, quoteId) => {
+    if (quoteId) {
+      const result = await api.acceptRfqQuote(rfqId, quoteId);
+      const [updatedRfqs, updatedOrders] = await Promise.all([api.getRFQs(), api.getOrders()]);
+      setRfqs(updatedRfqs || []);
+      const myOrders = (updatedOrders || []).filter((o) => {
+        if (!currentUser) return true;
+        if (o.customerId && String(o.customerId) === String(currentUser.id)) return true;
+        if (o.customerEmail && currentUser.email && o.customerEmail.toLowerCase() === currentUser.email.toLowerCase()) return true;
+        if (o.customer && currentUser.name && o.customer.toLowerCase().includes(currentUser.name.toLowerCase())) return true;
+        return !o.customerId && !o.customerEmail;
+      });
+      setOrders(myOrders);
+      setViewQuotesRfq(null);
+      setActiveTab('orders');
+      showToast(`Quotation accepted! Bulk Contract Order ${result?.order?.id || ''} created (No payment gateway).`);
+      return;
+    }
     await api.updateRFQStatus(rfqId, 'accepted');
     const updated = await api.getRFQs();
     setRfqs(updated);
     setViewQuotesRfq(null);
     showToast('Quote accepted! Trade contract has been initiated.');
+  };
+
+  const handleConfirmDeliveryAndReview = async (e) => {
+    e.preventDefault();
+    if (!reviewOrder) return;
+    await api.updateOrderStatus(reviewOrder.id, 'delivered');
+    await api.submitOrderReview(reviewOrder.id, Number(reviewRating), reviewText);
+    const updatedOrders = await api.getOrders();
+    const myOrders = (updatedOrders || []).filter((o) => {
+      if (!currentUser) return true;
+      if (o.customerId && String(o.customerId) === String(currentUser.id)) return true;
+      if (o.customerEmail && currentUser.email && o.customerEmail.toLowerCase() === currentUser.email.toLowerCase()) return true;
+      if (o.customer && currentUser.name && o.customer.toLowerCase().includes(currentUser.name.toLowerCase())) return true;
+      return !o.customerId && !o.customerEmail;
+    });
+    setOrders(myOrders);
+    setReviewOrder(null);
+    setReviewText('');
+    showToast('Delivery confirmed & seller review submitted!');
   };
 
   return (
@@ -503,13 +558,28 @@ export default function BuyerDashboard() {
                       </span>
                     </td>
                     <td>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-outline-success py-1 px-2 me-1"
-                        onClick={() => setTrackingModalOrder(o)}
-                      >
-                        <i className="fas fa-truck me-1"></i> Track
-                      </button>
+                      <div className="d-flex flex-wrap gap-1">
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline-success py-1 px-2"
+                          onClick={() => setTrackingModalOrder(o)}
+                        >
+                          <i className="fas fa-truck me-1"></i> Track
+                        </button>
+                        {(o.status === 'shipped' || o.status === 'delivered') && !o.buyerRating && (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline-warning text-dark py-1 px-2"
+                            onClick={() => {
+                              setReviewOrder(o);
+                              setReviewRating(5);
+                              setReviewText('');
+                            }}
+                          >
+                            <i className="fas fa-star me-1"></i> {o.status === 'shipped' ? 'Confirm & Rate' : 'Rate'}
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -874,6 +944,23 @@ export default function BuyerDashboard() {
             <div><strong>Tracking AWB:</strong> {trackingModalOrder?.tracking || 'TRK-984210'}</div>
             <div><strong>Destination:</strong> {trackingModalOrder?.buyerCountry || 'India'}</div>
             <div><strong>Expected Delivery:</strong> {trackingModalOrder?.expected || '2-4 Days'}</div>
+            {trackingModalOrder?.dispatchNotes && (
+              <div><strong>Dispatch Notes:</strong> {trackingModalOrder.dispatchNotes}</div>
+            )}
+            {(trackingModalOrder?.invoiceUrl || trackingModalOrder?.lrDocumentUrl) && (
+              <div className="d-flex flex-wrap gap-2 mt-2 pt-2 border-top">
+                {trackingModalOrder?.invoiceUrl && (
+                  <a href={trackingModalOrder.invoiceUrl} target="_blank" rel="noreferrer" className="btn btn-sm btn-outline-primary py-1">
+                    <i className="fas fa-file-invoice me-1"></i> View Invoice
+                  </a>
+                )}
+                {trackingModalOrder?.lrDocumentUrl && (
+                  <a href={trackingModalOrder.lrDocumentUrl} target="_blank" rel="noreferrer" className="btn btn-sm btn-outline-secondary py-1">
+                    <i className="fas fa-file-alt me-1"></i> View LR / Dispatch Doc
+                  </a>
+                )}
+              </div>
+            )}
           </div>
           <div className="timeline ps-3 border-start border-success border-2 ms-2 small d-flex flex-column gap-3">
             <div>
@@ -967,63 +1054,166 @@ export default function BuyerDashboard() {
         </form>
       </Modal>
 
-      {/* View Quotes Modal */}
+      {/* View & Compare Quotes Modal */}
       <Modal
         isOpen={Boolean(viewQuotesRfq)}
         onClose={() => setViewQuotesRfq(null)}
-        title={`Supplier Quotes for ${viewQuotesRfq?.product}`}
+        title={`Compare Supplier Quotations: ${viewQuotesRfq?.product || ''}`}
+        maxWidth="760px"
       >
-        <div className="d-flex flex-column gap-3">
-          <div className="p-3 border rounded-3 bg-light">
-            <div className="d-flex justify-content-between align-items-center mb-1">
-              <strong className="text-dark">Punjab Agro Mills Pvt Ltd</strong>
-              <span className="badge bg-success">Best Offer: ₹1,660/MT</span>
-            </div>
-            <div className="small text-muted mb-2">Delivery: 30 days • FSSAI Certified • Lab Certificate Included</div>
-            <div className="d-flex gap-2">
-              <button
-                type="button"
-                className="btn btn-sm btn-success flex-grow-1"
-                onClick={() => handleAcceptQuote(viewQuotesRfq?.id)}
-              >
-                Accept Quote & Contract
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm btn-outline-success flex-grow-1 d-flex align-items-center justify-content-center gap-1"
-                onClick={() => handleStartNegotiationFromQuote(viewQuotesRfq, 'Punjab Agro Mills', 'Punjab Agro Mills Pvt Ltd', '₹1,660/MT')}
-              >
-                <i className="fas fa-comments-dollar"></i>
-                <span>Negotiate Counter</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="p-3 border rounded-3 bg-light">
-            <div className="d-flex justify-content-between align-items-center mb-1">
-              <strong className="text-dark">Haryana Rice Traders Ltd</strong>
-              <span className="badge bg-secondary">Quote: ₹1,695/MT</span>
-            </div>
-            <div className="small text-muted mb-2">Delivery: 25 days • Sample Available</div>
-            <div className="d-flex gap-2">
-              <button
-                type="button"
-                className="btn btn-sm btn-outline-secondary flex-grow-1"
-                onClick={() => handleAcceptQuote(viewQuotesRfq?.id)}
-              >
-                Accept Quote
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm btn-outline-success flex-grow-1 d-flex align-items-center justify-content-center gap-1"
-                onClick={() => handleStartNegotiationFromQuote(viewQuotesRfq, 'Haryana Rice Traders', 'Haryana Rice Traders Ltd', '₹1,695/MT')}
-              >
-                <i className="fas fa-comments-dollar"></i>
-                <span>Negotiate Counter</span>
-              </button>
-            </div>
+        <div className="mb-3 p-3 rounded-3 bg-light border small">
+          <div className="row g-2">
+            <div className="col-6 col-sm-3"><strong>RFQ ID:</strong> {viewQuotesRfq?.id}</div>
+            <div className="col-6 col-sm-3"><strong>Volume:</strong> {viewQuotesRfq?.qty}</div>
+            <div className="col-6 col-sm-3"><strong>Grade:</strong> {viewQuotesRfq?.grade || 'Standard'}</div>
+            <div className="col-6 col-sm-3"><strong>Location:</strong> {viewQuotesRfq?.deliveryLocation || 'India'}</div>
           </div>
         </div>
+
+        {(viewQuotesRfq?.quotations && viewQuotesRfq.quotations.length > 0) ? (
+          <div className="table-responsive">
+            <table className="table table-bordered align-middle small mb-0">
+              <thead className="table-light">
+                <tr>
+                  <th>Supplier</th>
+                  <th>Price / Unit</th>
+                  <th>Grade</th>
+                  <th>Delivery</th>
+                  <th>Payment Terms</th>
+                  <th>Validity</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {viewQuotesRfq.quotations.map((q) => {
+                  const isShortlisted = shortlistedQuoteIds.includes(q.quoteId);
+                  return (
+                    <tr key={q.quoteId} className={q.status === 'accepted' ? 'table-success' : ''}>
+                      <td>
+                        <div className="fw-bold text-dark">{q.company || q.seller}</div>
+                        <div className="text-muted" style={{ fontSize: '11px' }}>{q.packaging || q.notes || 'Verified Mill'}</div>
+                      </td>
+                      <td className="fw-bold text-success">{q.currency || '₹'} {q.pricePerUnit}</td>
+                      <td>{q.grade || 'Premium'}</td>
+                      <td>{q.deliveryTimeDays || '15'} Days</td>
+                      <td>{q.paymentTerms || 'Advance / LC'}</td>
+                      <td>{q.validityDate || '30 Days'}</td>
+                      <td>
+                        <div className="d-flex flex-column gap-1">
+                          {q.status === 'accepted' ? (
+                            <span className="badge bg-success">ACCEPTED</span>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                className="btn btn-xs btn-success py-1 px-2 fw-semibold"
+                                style={{ fontSize: '11.5px' }}
+                                onClick={() => handleAcceptQuote(viewQuotesRfq.id, q.quoteId)}
+                              >
+                                Accept & Create Order
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-xs btn-outline-success py-1 px-2"
+                                style={{ fontSize: '11.5px' }}
+                                onClick={() =>
+                                  handleStartNegotiationFromQuote(
+                                    viewQuotesRfq,
+                                    q.seller || 'Verified Seller',
+                                    q.company || q.seller,
+                                    `${q.currency || '₹'}${q.pricePerUnit}`
+                                  )
+                                }
+                              >
+                                Negotiate Counter
+                              </button>
+                              <button
+                                type="button"
+                                className={`btn btn-xs py-1 px-2 ${isShortlisted ? 'btn-warning text-dark' : 'btn-outline-secondary'}`}
+                                style={{ fontSize: '11px' }}
+                                onClick={() =>
+                                  setShortlistedQuoteIds((prev) =>
+                                    prev.includes(q.quoteId) ? prev.filter((x) => x !== q.quoteId) : [...prev, q.quoteId]
+                                  )
+                                }
+                              >
+                                {isShortlisted ? '★ Shortlisted' : '☆ Shortlist'}
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="text-center py-4">
+            <i className="fas fa-hourglass-half fs-2 text-muted mb-2"></i>
+            <h6 className="fw-bold text-dark">Awaiting Supplier Quotations</h6>
+            <p className="small text-muted mb-3">
+              Verified sellers have received your RFQ and will submit binding quotations shortly. You can also initiate a direct negotiation below.
+            </p>
+            <button
+              type="button"
+              className="btn btn-sm btn-outline-success"
+              onClick={() =>
+                handleStartNegotiationFromQuote(
+                  viewQuotesRfq,
+                  viewQuotesRfq?.seller || 'Punjab Agro Mills',
+                  viewQuotesRfq?.seller || 'Punjab Agro Mills Pvt Ltd',
+                  viewQuotesRfq?.yourTarget || 'Market Best'
+                )
+              }
+            >
+              <i className="fas fa-comments-dollar me-1"></i> Open Direct Negotiation
+            </button>
+          </div>
+        )}
+      </Modal>
+
+      {/* Confirm Delivery & Rate Seller Modal */}
+      <Modal
+        isOpen={Boolean(reviewOrder)}
+        onClose={() => setReviewOrder(null)}
+        title={`Confirm Delivery & Rate Order ${reviewOrder?.id || ''}`}
+        maxWidth="460px"
+      >
+        <form onSubmit={handleConfirmDeliveryAndReview}>
+          <div className="p-3 bg-light rounded-3 mb-3 small">
+            <div><strong>Seller:</strong> {reviewOrder?.seller}</div>
+            <div><strong>Goods:</strong> {reviewOrder?.product}</div>
+          </div>
+          <div className="mb-3">
+            <label className="form-label small fw-semibold">Rating (1 - 5 Stars) *</label>
+            <select
+              className="form-select"
+              value={reviewRating}
+              onChange={(e) => setReviewRating(e.target.value)}
+            >
+              <option value="5">★★★★★ (5 - Excellent Quality & On-time)</option>
+              <option value="4">★★★★☆ (4 - Good)</option>
+              <option value="3">★★★☆☆ (3 - Average)</option>
+              <option value="2">★★☆☆☆ (2 - Delayed / Issues)</option>
+              <option value="1">★☆☆☆☆ (1 - Poor)</option>
+            </select>
+          </div>
+          <div className="mb-3">
+            <label className="form-label small fw-semibold">Feedback / Delivery Review</label>
+            <textarea
+              className="form-control"
+              rows="3"
+              placeholder="Share quality inspection & delivery feedback..."
+              value={reviewText}
+              onChange={(e) => setReviewText(e.target.value)}
+            />
+          </div>
+          <button type="submit" className="btn text-white w-100 fw-semibold" style={{ backgroundColor: colors.primary }}>
+            Confirm Delivery & Submit Review
+          </button>
+        </form>
       </Modal>
 
       {/* Start Direct Trade Negotiation Modal */}

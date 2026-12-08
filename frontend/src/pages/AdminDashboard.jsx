@@ -2235,7 +2235,31 @@ export default function AdminDashboard() {
                       </span>
                     </td>
                     <td className="font-monospace text-dark">{log.ipAddress || '—'}</td>
-                    <td className="text-muted">{log.time}</td>
+                    <td className="text-muted" style={{ fontSize: '11.5px', minWidth: '125px' }}>
+                      {(() => {
+                        const timeStr = String(log.time || '').trim();
+                        const timeIsIso = timeStr.includes('T') || timeStr.includes('Z') || /[+-]\d{2}:?\d{2}$/.test(timeStr);
+                        // Preserve legacy non-ISO timestamps so ddl-auto backfill on created_at doesn't overwrite historic rows
+                        if (timeStr && !timeIsIso) {
+                          return timeStr;
+                        }
+                        const raw = timeStr || log.createdAt;
+                        if (!raw) return '—';
+                        const d = new Date(String(raw).trim());
+                        if (!Number.isNaN(d.getTime())) {
+                          return d.toLocaleString('en-IN', {
+                            year: 'numeric',
+                            month: 'short',
+                            day: '2-digit',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            second: '2-digit',
+                            hour12: true,
+                          });
+                        }
+                        return String(raw);
+                      })()}
+                    </td>
                     <td><span className="badge bg-light text-dark border text-uppercase">{log.type}</span></td>
                   </tr>
                 ))}

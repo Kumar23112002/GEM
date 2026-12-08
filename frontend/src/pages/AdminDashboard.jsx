@@ -717,22 +717,24 @@ export default function AdminDashboard() {
                         >
                           {u.status.toUpperCase()}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => setKycReviewUser(u)}
-                          title="Click to inspect uploaded KYC documents"
-                          className={`btn btn-sm fw-semibold py-0 px-2 border ${
-                            (u.kycStatus || (u.status === 'active' ? 'verified' : 'pending')) === 'verified'
-                              ? 'bg-success-subtle text-success border-success'
-                              : (u.kycStatus || '') === 'rejected'
-                              ? 'bg-danger-subtle text-danger border-danger'
-                              : 'bg-light text-dark border-secondary-subtle'
-                          }`}
-                          style={{ fontSize: '10px', cursor: 'pointer', whiteSpace: 'nowrap' }}
-                        >
-                          <i className="fas fa-file-shield me-1"></i>
-                          KYC: {(u.kycStatus || (u.status === 'active' ? 'verified' : 'pending')).toUpperCase()}
-                        </button>
+                        {(u.role || '').toLowerCase() === 'seller' && (
+                          <button
+                            type="button"
+                            onClick={() => setKycReviewUser(u)}
+                            title="Click to inspect uploaded KYC documents"
+                            className={`btn btn-sm fw-semibold py-0 px-2 border ${
+                              (u.kycStatus || (u.status === 'active' ? 'verified' : 'pending')) === 'verified'
+                                ? 'bg-success-subtle text-success border-success'
+                                : (u.kycStatus || '') === 'rejected'
+                                ? 'bg-danger-subtle text-danger border-danger'
+                                : 'bg-light text-dark border-secondary-subtle'
+                            }`}
+                            style={{ fontSize: '10px', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                          >
+                            <i className="fas fa-file-shield me-1"></i>
+                            KYC: {(u.kycStatus || (u.status === 'active' ? 'verified' : 'pending')).toUpperCase()}
+                          </button>
+                        )}
                       </div>
                     </td>
                     <td>
@@ -2199,22 +2201,33 @@ export default function AdminDashboard() {
               })}
             </div>
 
-            <div className="d-flex justify-content-end gap-2 pt-2 border-top">
-              <button
-                type="button"
-                className="btn btn-danger px-4 fw-semibold"
-                onClick={() => handleUpdateUserStatus(kycReviewUser.id, 'suspended', 'rejected')}
-              >
-                <i className="fas fa-ban me-1"></i> Suspended
-              </button>
-              <button
-                type="button"
-                className="btn btn-success px-4 fw-semibold"
-                onClick={() => handleUpdateUserStatus(kycReviewUser.id, 'active', 'verified')}
-              >
-                <i className="fas fa-check-circle me-1"></i> Approve
-              </button>
-            </div>
+            {(() => {
+              const currentKyc = kycReviewUser.kycStatus || (kycReviewUser.status === 'active' ? 'verified' : 'pending');
+              const isVerified = currentKyc === 'verified' || kycReviewUser.status === 'active';
+              const isSuspendedRejected = currentKyc === 'rejected' || (kycReviewUser.status === 'suspended' && currentKyc !== 'pending');
+              return (
+                <div className="d-flex justify-content-end gap-2 pt-2 border-top">
+                  {!isSuspendedRejected && (
+                    <button
+                      type="button"
+                      className="btn btn-danger px-4 fw-semibold"
+                      onClick={() => handleUpdateUserStatus(kycReviewUser.id, 'suspended', 'rejected')}
+                    >
+                      <i className="fas fa-ban me-1"></i> Suspend
+                    </button>
+                  )}
+                  {!isVerified && (
+                    <button
+                      type="button"
+                      className="btn btn-success px-4 fw-semibold"
+                      onClick={() => handleUpdateUserStatus(kycReviewUser.id, 'active', 'verified')}
+                    >
+                      <i className="fas fa-check-circle me-1"></i> Approve
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         )}
       </Modal>

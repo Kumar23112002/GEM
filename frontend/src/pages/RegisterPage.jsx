@@ -197,12 +197,19 @@ export default function RegisterPage() {
         {/* Wizard Steps indicator */}
         <div className="card border-0 shadow-sm rounded-4 p-3 p-sm-4 mb-4" style={{ backgroundColor: colors.white }}>
           <div className="d-flex justify-content-between align-items-center position-relative">
-            {[
-              { num: 1, title: 'Role' },
-              { num: 2, title: 'Account' },
-              { num: 3, title: 'KYC' },
-              { num: 4, title: 'Review' },
-            ].map((s) => {
+            {(selectedRole === 'buyer'
+              ? [
+                  { num: 1, label: '1', title: 'Role' },
+                  { num: 2, label: '2', title: 'Account' },
+                  { num: 4, label: '3', title: 'Review' },
+                ]
+              : [
+                  { num: 1, label: '1', title: 'Role' },
+                  { num: 2, label: '2', title: 'Account' },
+                  { num: 3, label: '3', title: 'KYC' },
+                  { num: 4, label: '4', title: 'Review' },
+                ]
+            ).map((s) => {
               const isPast = currentStep > s.num;
               const isCurrent = currentStep === s.num;
               return (
@@ -218,7 +225,7 @@ export default function RegisterPage() {
                       transition: 'all 0.3s',
                     }}
                   >
-                    {isPast ? <i className="fas fa-check"></i> : s.num}
+                    {isPast ? <i className="fas fa-check"></i> : s.label}
                   </div>
                   <span
                     className={`small ${isCurrent ? 'fw-bold text-dark' : 'text-muted'}`}
@@ -470,11 +477,11 @@ export default function RegisterPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setCurrentStep(3)}
+                  onClick={() => setCurrentStep(selectedRole === 'buyer' ? 4 : 3)}
                   className="btn text-white px-4 py-2 fw-semibold"
                   style={{ backgroundColor: colors.primary }}
                 >
-                  Continue to Business KYC →
+                  {selectedRole === 'buyer' ? 'Continue to Review →' : 'Continue to Business KYC →'}
                 </button>
               </div>
             </div>
@@ -666,9 +673,13 @@ export default function RegisterPage() {
                   <div className="col-12 col-sm-6"><strong>Contact Name:</strong> {formData.firstName} {formData.lastName}</div>
                   <div className="col-12 col-sm-6"><strong>Email:</strong> {formData.email}</div>
                   <div className="col-12 col-sm-6"><strong>Phone:</strong> {formData.phone}</div>
-                  <div className="col-12 col-sm-6"><strong>Company:</strong> {formData.companyName || 'Independent'}</div>
-                  <div className="col-12 col-sm-6"><strong>GSTIN / Tax ID:</strong> {formData.gstin || 'Pending'}</div>
-                  <div className="col-12"><strong>Address:</strong> {formData.address}, {formData.city}, {formData.country}</div>
+                  {selectedRole === 'seller' && (
+                    <>
+                      <div className="col-12 col-sm-6"><strong>Company:</strong> {formData.companyName || 'Independent'}</div>
+                      <div className="col-12 col-sm-6"><strong>GSTIN / Tax ID:</strong> {formData.gstin || 'Pending'}</div>
+                      <div className="col-12"><strong>Address:</strong> {formData.address}, {formData.city}, {formData.country}</div>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -740,7 +751,7 @@ export default function RegisterPage() {
               <div className="d-flex justify-content-between">
                 <button
                   type="button"
-                  onClick={() => setCurrentStep(3)}
+                  onClick={() => setCurrentStep(selectedRole === 'buyer' ? 2 : 3)}
                   className="btn btn-outline-secondary px-4 py-2"
                 >
                   ← Edit Information

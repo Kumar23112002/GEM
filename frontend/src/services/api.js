@@ -249,7 +249,7 @@ export const api = {
         setStorage('audit', logs);
         return { success: true, user: normalized };
       }
-      return { success: false, message: 'Invalid credentials. Please check your email and password or use the 1-Click Demo buttons below.' };
+      return { success: false, message: 'Invalid credentials. Please check your email and password.' };
     }).then(res => {
       if (res?.success && res.user) {
         const normalized = normalizeUser(res.user);

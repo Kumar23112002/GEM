@@ -59,30 +59,6 @@ export default function RegisterPage() {
     }));
   };
 
-  const handleQuickDemoFill = () => {
-    const randomSuffix = Math.floor(100 + Math.random() * 900);
-    setFormData({
-      firstName: 'Rajesh',
-      lastName: 'Kumar',
-      email: `rajesh.trader${randomSuffix}@gemtrading.in`,
-      phone: '+91 98765 12345',
-      password: 'Goeazy#Trade2026',
-      confirmPassword: 'Goeazy#Trade2026',
-      companyName: 'Bharat Agro Enterprises Pvt Ltd',
-      shopName: 'Bharat Grain Hub',
-      gstin: '27AABCB1234F1Z1',
-      pan: 'AABCB1234F',
-      address: 'Plot 12, APMC Market Yard Phase 1',
-      city: 'Navi Mumbai',
-      state: 'Maharashtra',
-      zip: '400705',
-      country: 'India',
-      categories: ['soft', 'hard'],
-      volume: '500 MT - 2000 MT',
-      agreedToTerms: true,
-    });
-  };
-
   const handleKycDocUpload = async (docType, e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -248,21 +224,6 @@ export default function RegisterPage() {
 
         {/* Form Container */}
         <div className="card border-0 shadow-sm rounded-4 p-3 p-sm-4 p-md-5" style={{ backgroundColor: colors.white }}>
-          {/* Quick Demo Fill Banner */}
-          <div className="d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center gap-2 p-3 rounded-3 mb-4 bg-light border small">
-            <div>
-              <i className="fas fa-magic text-warning me-2"></i>
-              <span>Save time with auto-filled sample trade credentials.</span>
-            </div>
-            <button
-              type="button"
-              onClick={handleQuickDemoFill}
-              className="btn btn-sm btn-outline-success fw-semibold text-nowrap align-self-end align-self-sm-auto"
-            >
-              1-Click Demo Fill
-            </button>
-          </div>
-
           {errorMsg && (
             <div className="alert alert-danger py-2 px-3 small d-flex align-items-center gap-2 mb-3">
               <i className="fas fa-exclamation-circle"></i>

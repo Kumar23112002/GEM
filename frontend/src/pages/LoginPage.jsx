@@ -132,12 +132,6 @@ export default function LoginPage() {
     }
   };
 
-  const fillDemoCreds = (demoEmail, demoPass) => {
-    setEmail(demoEmail);
-    setPassword(demoPass);
-    setErrorMsg('');
-  };
-
   return (
     <div className="d-flex flex-column flex-lg-row vh-100 w-100 overflow-hidden login-page-container" style={{ backgroundColor: '#ffffff' }}>
       <style>{`
@@ -469,46 +463,6 @@ export default function LoginPage() {
               )}
             </button>
           </form>
-
-          {/* Quick Demo Access Bar */}
-          <div className="mb-2.5 pt-2 border-top" style={{ borderColor: '#f1f5f9' }}>
-            <div className="d-flex align-items-center justify-content-between mb-1.5">
-              <span className="text-muted fw-semibold" style={{ fontSize: '10px', letterSpacing: '0.5px' }}>
-                <i className="fas fa-key text-warning me-1"></i> 1-CLICK DEMO LOGIN:
-              </span>
-            </div>
-            <div className="d-flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                className="btn btn-sm demo-chip d-flex align-items-center gap-1"
-                onClick={() => fillDemoCreds('seller@goeazymart.com', 'Goeazy#Seller2026')}
-                title="Fill Seller credentials"
-              >
-                <span className="badge" style={{ backgroundColor: colors.sellerBadgeBg, color: colors.sellerBadge, fontSize: '9.5px' }}>Seller</span>
-                <span className="fw-medium">Agro Mills</span>
-              </button>
-
-              <button
-                type="button"
-                className="btn btn-sm demo-chip d-flex align-items-center gap-1"
-                onClick={() => fillDemoCreds('buyer@goeazymart.com', 'Goeazy#Buyer2026')}
-                title="Fill Buyer credentials"
-              >
-                <span className="badge" style={{ backgroundColor: colors.buyerBadgeBg, color: colors.buyerBadge, fontSize: '9.5px' }}>Buyer</span>
-                <span className="fw-medium">Priya S.</span>
-              </button>
-
-              <button
-                type="button"
-                className="btn btn-sm demo-chip d-flex align-items-center gap-1"
-                onClick={() => fillDemoCreds('admin@goeazymart.com', 'Goeazy#Admin2026')}
-                title="Fill Admin credentials"
-              >
-                <span className="badge" style={{ backgroundColor: colors.adminBadgeBg, color: colors.adminBadge, fontSize: '9.5px' }}>Admin</span>
-                <span className="fw-medium">Super Admin</span>
-              </button>
-            </div>
-          </div>
 
           {/* Register Prompt */}
           <div className="text-center text-muted" style={{ fontSize: '12px' }}>

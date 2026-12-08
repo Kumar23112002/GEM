@@ -11,7 +11,7 @@ import { colors } from '../theme/colors';
 
 export default function CheckoutPage() {
   const { cart, totals, clearCart, showToast } = useCart();
-  const { currentUser, login } = useAuth();
+  const { currentUser } = useAuth();
   const { formatPrice, convertPrice, currentCurrency } = useCurrency();
   const navigate = useNavigate();
   const isAdminUser = (currentUser?.role || '').toLowerCase() === 'admin';
@@ -518,25 +518,6 @@ export default function CheckoutPage() {
             >
               Create a New Account
             </Link>
-          </div>
-
-          {/* Quick Demo Login Option */}
-          <div className="pt-3 border-top mt-3">
-            <div className="small text-muted fw-semibold mb-2" style={{ fontSize: '11px' }}>
-              <i className="fas fa-bolt text-warning me-1"></i> Quick Test: Instant 1-Click Login as Buyer:
-            </div>
-            <button
-              type="button"
-              className="btn btn-sm btn-outline-success px-3 py-1.5 fw-medium rounded-pill"
-              onClick={async () => {
-                const res = await login('buyer@goeazymart.com', 'Goeazy#Buyer2026');
-                if (res.success) {
-                  setShowAuthModal(false);
-                }
-              }}
-            >
-              <i className="fas fa-user-check me-1"></i> Login as Priya Sharma (Demo Buyer)
-            </button>
           </div>
         </div>
       </Modal>

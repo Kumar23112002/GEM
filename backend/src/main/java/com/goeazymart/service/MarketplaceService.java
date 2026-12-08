@@ -162,6 +162,14 @@ public class MarketplaceService {
                     || (email.equalsIgnoreCase("admin@goeazymart.com") && "Goeazy#Admin2026".equals(password))
                     || (email.equalsIgnoreCase("seller@goeazymart.com") && "Goeazy#Seller2026".equals(password))
                     || (email.equalsIgnoreCase("buyer@goeazymart.com") && "Goeazy#Buyer2026".equals(password)))) {
+                String r = u.getRole() != null ? u.getRole().trim().toLowerCase() : "buyer";
+                u.setRole(r);
+                u.setRedirect("seller".equals(r) ? "/seller-dashboard" : "admin".equals(r) ? "/admin-dashboard" : "/buyer-dashboard");
+                if ("seller".equals(r) && "suspended".equalsIgnoreCase(u.getStatus())
+                        && (u.getKycStatus() == null || "pending".equalsIgnoreCase(u.getKycStatus()))) {
+                    u.setStatus("pending");
+                    u.setKycStatus("pending");
+                }
                 return u;
             }
         }
@@ -253,13 +261,12 @@ public class MarketplaceService {
         if (u.getEmail() != null) {
             u.setEmail(u.getEmail().trim().toLowerCase());
         }
-        if (u.getRedirect() == null || u.getRedirect().isEmpty()) {
-            String r = u.getRole() != null ? u.getRole().trim().toLowerCase() : "buyer";
-            u.setRedirect("seller".equals(r) ? "/seller-dashboard" : "admin".equals(r) ? "/admin-dashboard" : "/buyer-dashboard");
-        }
-        boolean isSeller = u.getRole() != null && "seller".equalsIgnoreCase(u.getRole().trim());
-        if (u.getStatus() == null) {
-            u.setStatus(isSeller ? "suspended" : "active");
+        String r = u.getRole() != null ? u.getRole().trim().toLowerCase() : "buyer";
+        u.setRole(r);
+        u.setRedirect("seller".equals(r) ? "/seller-dashboard" : "admin".equals(r) ? "/admin-dashboard" : "/buyer-dashboard");
+        boolean isSeller = "seller".equalsIgnoreCase(r);
+        if (u.getStatus() == null || (isSeller && "suspended".equalsIgnoreCase(u.getStatus()))) {
+            u.setStatus(isSeller ? "pending" : "active");
         }
         if (u.getKycStatus() == null) {
             u.setKycStatus(isSeller ? "pending" : "verified");
@@ -269,7 +276,15 @@ public class MarketplaceService {
     }
 
     public List<User> getAllUsers() {
-        return userRepository.findAll();
+        List<User> list = userRepository.findAll();
+        for (User u : list) {
+            if ("seller".equalsIgnoreCase(u.getRole()) && "suspended".equalsIgnoreCase(u.getStatus())
+                    && (u.getKycStatus() == null || "pending".equalsIgnoreCase(u.getKycStatus()))) {
+                u.setStatus("pending");
+                u.setKycStatus("pending");
+            }
+        }
+        return list;
     }
 
     public User updateUserStatus(String userId, String status) {
@@ -284,6 +299,8 @@ public class MarketplaceService {
             } else if ("active".equalsIgnoreCase(status)) {
                 u.setKycStatus("verified");
             } else if ("suspended".equalsIgnoreCase(status)) {
+                u.setKycStatus("rejected");
+            } else if ("pending".equalsIgnoreCase(status)) {
                 u.setKycStatus("pending");
             }
             return userRepository.save(u);
@@ -293,6 +310,23 @@ public class MarketplaceService {
     // ==================== ORDERS ====================
     public List<Order> getAllOrders() {
         return orderRepository.findAllByOrderByDateDesc();
+    }
+
+    public boolean isAdminOrderActor(Order o) {
+        if (o == null) return false;
+        if (o.getCustomerId() != null && !o.getCustomerId().trim().isEmpty()) {
+            Optional<User> byId = userRepository.findById(o.getCustomerId().trim());
+            if (byId.isPresent() && "admin".equalsIgnoreCase(byId.get().getRole())) {
+                return true;
+            }
+        }
+        if (o.getCustomerEmail() != null && !o.getCustomerEmail().trim().isEmpty()) {
+            Optional<User> byEmail = userRepository.findByEmailIgnoreCase(o.getCustomerEmail().trim());
+            if (byEmail.isPresent() && "admin".equalsIgnoreCase(byEmail.get().getRole())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public Order addOrder(Order o) {

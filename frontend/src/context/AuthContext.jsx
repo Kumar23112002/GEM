@@ -28,8 +28,14 @@ export function AuthProvider({ children }) {
     try {
       const res = await api.login(email, password);
       if (res.success && res.user) {
-        setCurrentUser(res.user);
-        return { success: true, user: res.user };
+        const r = (res.user.role || 'buyer').trim().toLowerCase();
+        const normalizedUser = {
+          ...res.user,
+          role: r,
+          redirect: r === 'admin' ? '/admin-dashboard' : r === 'seller' ? '/seller-dashboard' : '/buyer-dashboard',
+        };
+        setCurrentUser(normalizedUser);
+        return { success: true, user: normalizedUser };
       }
       return { success: false, message: res.message || 'Login failed' };
     } finally {
@@ -42,11 +48,17 @@ export function AuthProvider({ children }) {
     try {
       const res = await api.register(userData);
       if (res.success && res.user) {
-        const isSellerPending = (res.user.role || '').toLowerCase() === 'seller' && res.user.status === 'suspended';
+        const r = (res.user.role || 'buyer').trim().toLowerCase();
+        const normalizedUser = {
+          ...res.user,
+          role: r,
+          redirect: r === 'admin' ? '/admin-dashboard' : r === 'seller' ? '/seller-dashboard' : '/buyer-dashboard',
+        };
+        const isSellerPending = r === 'seller' && (normalizedUser.status === 'pending' || normalizedUser.status === 'suspended' || normalizedUser.kycStatus !== 'verified');
         if (!isSellerPending) {
-          setCurrentUser(res.user);
+          setCurrentUser(normalizedUser);
         }
-        return { success: true, user: res.user, pendingApproval: isSellerPending };
+        return { success: true, user: normalizedUser, pendingApproval: isSellerPending };
       }
       return { success: false, message: res.message || 'Registration failed' };
     } finally {

@@ -3,12 +3,15 @@ import { Link } from 'react-router-dom';
 import { useCart } from '../../context/CartContext';
 import { useWishlist } from '../../context/WishlistContext';
 import { useCurrency } from '../../context/CurrencyContext';
+import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
 
 export default function ProductCard({ product }) {
   const { cart, addToCart, updateQuantity, removeFromCart } = useCart();
   const { toggleWishlist, isInWishlist } = useWishlist();
   const { formatPrice } = useCurrency();
+  const { currentUser } = useAuth();
+  const isAdminUser = (currentUser?.role || '').toLowerCase() === 'admin';
   const isWishlisted = isInWishlist(product.id);
 
   const cartItem = cart?.find((item) => item.id === product.id);
@@ -303,6 +306,8 @@ export default function ProductCard({ product }) {
         ) : (
           <button
             type="button"
+            disabled={isAdminUser}
+            title={isAdminUser ? 'Admin accounts cannot place orders' : 'Add to Cart'}
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();

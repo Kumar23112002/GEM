@@ -1,10 +1,12 @@
 import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import { useCurrency } from './CurrencyContext';
+import { useAuth } from './AuthContext';
 
 const CartContext = createContext(null);
 
 export function CartProvider({ children }) {
   const { currentCurrency, convertPrice } = useCurrency();
+  const { currentUser } = useAuth();
   const [cart, setCart] = useState(() => {
     try {
       const saved = localStorage.getItem('goeazy_cart');
@@ -28,6 +30,10 @@ export function CartProvider({ children }) {
   };
 
   const addToCart = (product, quantity = 1, selectedPackSize = undefined) => {
+    if ((currentUser?.role || '').toLowerCase() === 'admin') {
+      showToast('Admin accounts cannot add items or place orders.', 'warning');
+      return;
+    }
     setCart((prev) => {
       const existing = prev.find(
         (item) => item.id === product.id && item.selectedPackSize === selectedPackSize

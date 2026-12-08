@@ -167,7 +167,14 @@ export default function RegisterPage() {
       if (res.pendingApproval || (res.user.role || '').toLowerCase() === 'seller') {
         setSellerPendingReview(res.user);
       } else {
-        navigate(redirectUrl || res.user.redirect || '/buyer-dashboard');
+        const r = (res.user.role || 'buyer').toLowerCase();
+        const roleHome = r === 'admin' ? '/admin-dashboard' : r === 'seller' ? '/seller-dashboard' : '/buyer-dashboard';
+        const isDashboardRedirect = redirectUrl && (
+          redirectUrl.includes('buyer-dashboard') ||
+          redirectUrl.includes('seller-dashboard') ||
+          redirectUrl.includes('admin-dashboard')
+        );
+        navigate(!redirectUrl || isDashboardRedirect ? roleHome : redirectUrl);
       }
     } else {
       setErrorMsg(res.message || 'Registration failed');
@@ -642,7 +649,7 @@ export default function RegisterPage() {
                 <i className="fas fa-hourglass-half"></i>
               </div>
               <span className="badge bg-warning text-dark px-3 py-2 mb-2 fw-bold">
-                UNDER ADMIN REVIEW (SUSPENDED BY DEFAULT)
+                UNDER ADMIN REVIEW — KYC PENDING
               </span>
               <h3 className="fw-bold mb-2" style={{ color: colors.darkBlue }}>
                 Seller Application Submitted!

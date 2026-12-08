@@ -706,17 +706,29 @@ export default function AdminDashboard() {
                     <td>{u.joined}</td>
                     <td>
                       <div className="d-flex flex-column gap-1">
-                        <span
-                          className={`badge ${
-                            u.status === 'active'
-                              ? 'bg-success-subtle text-success border border-success'
-                              : u.status === 'pending'
-                              ? 'bg-warning-subtle text-warning border border-warning'
-                              : 'bg-danger-subtle text-danger border border-danger'
-                          }`}
-                        >
-                          {u.status.toUpperCase()}
-                        </span>
+                        {(() => {
+                          const isSellerRole = (u.role || '').toLowerCase() === 'seller';
+                          const kycVal = (u.kycStatus || (u.status === 'active' ? 'verified' : 'pending')).toLowerCase();
+                          const isUnderReview =
+                            u.status === 'pending' ||
+                            u.status === 'under_review' ||
+                            (isSellerRole && u.status !== 'active' && kycVal !== 'rejected');
+                          return (
+                            <span
+                              className={`badge ${
+                                u.status === 'active'
+                                  ? 'bg-success-subtle text-success border border-success'
+                                  : isUnderReview
+                                  ? 'bg-warning-subtle text-warning-emphasis border border-warning'
+                                  : 'bg-danger-subtle text-danger border border-danger'
+                              }`}
+                            >
+                              {isUnderReview
+                                ? 'UNDER REVIEW'
+                                : (u.status || 'pending').toUpperCase()}
+                            </span>
+                          );
+                        })()}
                         {(u.role || '').toLowerCase() === 'seller' && (
                           <button
                             type="button"
@@ -742,7 +754,7 @@ export default function AdminDashboard() {
                         <button
                           type="button"
                           className="btn btn-sm btn-outline-danger py-1 px-2 fw-semibold"
-                          onClick={() => handleUpdateUserStatus(u.id, 'suspended')}
+                          onClick={() => handleUpdateUserStatus(u.id, 'suspended', 'rejected')}
                           title="Suspend User Account"
                         >
                           <i className="fas fa-ban me-1"></i> Suspend
@@ -751,7 +763,7 @@ export default function AdminDashboard() {
                         <button
                           type="button"
                           className="btn btn-sm btn-success py-1 px-2 fw-bold text-white shadow-sm"
-                          onClick={() => handleUpdateUserStatus(u.id, 'active')}
+                          onClick={() => handleUpdateUserStatus(u.id, 'active', 'verified')}
                           title="Approve KYC and Activate Seller"
                         >
                           <i className="fas fa-check-circle me-1"></i> Activate Seller

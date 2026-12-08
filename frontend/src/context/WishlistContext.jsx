@@ -1,27 +1,54 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { useCart } from './CartContext';
+import { useAuth } from './AuthContext';
 
 const WishlistContext = createContext(null);
 
+function getWishlistStorageKey(user) {
+  if (!user) return 'goeazy_wishlist_guest';
+  const idPart = (user.id || user.email || 'user').toString().trim().toLowerCase();
+  return `goeazy_wishlist_${idPart}`;
+}
+
 export function WishlistProvider({ children }) {
   const { showToast } = useCart();
+  const { currentUser } = useAuth();
+  const storageKey = getWishlistStorageKey(currentUser);
+  const loadedKeyRef = useRef(storageKey);
 
   const [wishlist, setWishlist] = useState(() => {
     try {
-      const saved = localStorage.getItem('goeazy_wishlist');
+      const saved = localStorage.getItem(storageKey);
       return saved ? JSON.parse(saved) : [];
     } catch (e) {
       return [];
     }
   });
 
+  // Reload isolated per-user wishlist whenever the logged-in account changes
   useEffect(() => {
     try {
-      localStorage.setItem('goeazy_wishlist', JSON.stringify(wishlist));
+      localStorage.removeItem('goeazy_wishlist');
+    } catch (e) {}
+    try {
+      const saved = localStorage.getItem(storageKey);
+      const parsed = saved ? JSON.parse(saved) : [];
+      loadedKeyRef.current = storageKey;
+      setWishlist(Array.isArray(parsed) ? parsed : []);
+    } catch (e) {
+      loadedKeyRef.current = storageKey;
+      setWishlist([]);
+    }
+  }, [storageKey]);
+
+  useEffect(() => {
+    if (loadedKeyRef.current !== storageKey) return;
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(wishlist));
     } catch (e) {
       console.error('Failed to save wishlist to localStorage', e);
     }
-  }, [wishlist]);
+  }, [wishlist, storageKey]);
 
   const addToWishlist = (product) => {
     setWishlist((prev) => {
@@ -56,7 +83,7 @@ export function WishlistProvider({ children }) {
 
   const clearWishlist = () => {
     setWishlist([]);
-    localStorage.removeItem('goeazy_wishlist');
+    localStorage.removeItem(storageKey);
     if (showToast) {
       showToast('Wishlist cleared', 'info');
     }

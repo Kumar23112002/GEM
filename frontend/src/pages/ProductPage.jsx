@@ -112,17 +112,31 @@ export default function ProductPage() {
           ? Math.round((1 - product.price / product.oldPrice) * 100)
           : 0);
 
+  const isAdminUser = (currentUser?.role || '').toLowerCase() === 'admin';
+
   const handleAddToCart = () => {
+    if (isAdminUser) {
+      showToast('Admin accounts cannot add items or place orders.', 'warning');
+      return;
+    }
     addToCart(product, quantity, selectedPackSize || undefined);
   };
 
   const handleBuyNow = () => {
+    if (isAdminUser) {
+      showToast('Admin accounts cannot place orders.', 'warning');
+      return;
+    }
     addToCart(product, quantity, selectedPackSize || undefined);
     navigate('/cart');
   };
 
   const submitRfq = async (e) => {
     e.preventDefault();
+    if (isAdminUser) {
+      showToast('Admin accounts cannot place orders or submit RFQs.', 'warning');
+      return;
+    }
     if (!currentUser) {
       showToast('Please sign in to submit a bulk commodity RFQ.', 'warning');
       navigate(`/login?redirect=/product/${id}`);
@@ -154,6 +168,10 @@ export default function ProductPage() {
   };
 
   const handleOpenNegotiateModal = () => {
+    if (isAdminUser) {
+      showToast('Admin accounts cannot initiate trade orders or negotiations.', 'warning');
+      return;
+    }
     if (!currentUser) {
       navigate(`/login?redirect=/product/${id}`);
       return;
@@ -166,6 +184,10 @@ export default function ProductPage() {
 
   const submitDirectNegotiation = async (e) => {
     e.preventDefault();
+    if (isAdminUser) {
+      showToast('Admin accounts cannot place orders or negotiations.', 'warning');
+      return;
+    }
     if (!currentUser) {
       navigate(`/login?redirect=/product/${id}`);
       return;
@@ -387,7 +409,13 @@ export default function ProductPage() {
                 <div className="d-flex flex-wrap align-items-center gap-2 gap-sm-3 mb-4">
                   <button
                     type="button"
-                    onClick={() => setRfqModalOpen(true)}
+                    onClick={() => {
+                      if (isAdminUser) {
+                        showToast('Admin accounts cannot place orders or submit RFQs.', 'warning');
+                        return;
+                      }
+                      setRfqModalOpen(true);
+                    }}
                     className="btn text-white px-4 py-3 fw-bold d-flex align-items-center justify-content-center gap-2 flex-grow-1 shadow-sm"
                     style={{ backgroundColor: colors.primary, fontSize: '15px', borderRadius: '8px' }}
                   >

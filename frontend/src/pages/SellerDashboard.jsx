@@ -78,6 +78,9 @@ export default function SellerDashboard() {
       currentUser?.kycStatus === 'submitted' ||
       (currentUser?.kycStatus && currentUser.kycStatus !== 'verified' && currentUser.status !== 'active'));
 
+  const isExplicitlySuspended =
+    currentUser?.status === 'suspended' && (currentUser?.kycStatus || '').toLowerCase() === 'rejected';
+
   const [activeTab, setActiveTab] = useState('overview');
   const [showContactAdminModal, setShowContactAdminModal] = useState(false);
   const [kycForm, setKycForm] = useState({
@@ -401,7 +404,12 @@ export default function SellerDashboard() {
   const handleOpenAddProduct = () => {
     if (isSuspended) {
       setShowContactAdminModal(true);
-      showToast('Action restricted: Seller account is suspended pending KYC verification. Please contact admin.', 'warning');
+      showToast(
+        isExplicitlySuspended
+          ? 'Action restricted: Seller account is suspended. Please contact admin.'
+          : 'Action restricted: Seller account is under review pending KYC verification.',
+        'warning'
+      );
       return;
     }
     setEditingProduct(null);
@@ -611,7 +619,13 @@ export default function SellerDashboard() {
   return (
     <DashboardLayout
       title="Producer & Seller Central"
-      subtitle={`${currentUser?.company || currentUser?.name || 'Producer Central'} • ${currentUser?.city || 'Ludhiana'}, ${currentUser?.country || 'India'} (${isSuspended ? 'Suspended • Verification Pending' : 'Verified Seller'})`}
+      subtitle={`${currentUser?.company || currentUser?.name || 'Producer Central'} • ${currentUser?.city || 'Ludhiana'}, ${currentUser?.country || 'India'} (${
+        isSuspended
+          ? isExplicitlySuspended
+            ? 'Suspended • Verification Rejected'
+            : 'Under Review • KYC Verification Pending'
+          : 'Verified Seller'
+      })`}
       navItems={navItems}
       activeTab={activeTab}
       onTabChange={handleTabChange}
@@ -622,40 +636,44 @@ export default function SellerDashboard() {
           {/* Suspended Alert Banner */}
           {isSuspended && (
             <div
-              className="p-3 p-md-4 rounded-4 mb-4 shadow-sm d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between gap-3"
+              className="p-3 p-md-4 rounded-4 mb-4 shadow-sm d-flex flex-column flex-lg-row align-items-start align-items-lg-center justify-content-between gap-3"
               style={{ backgroundColor: '#fff7ed', border: '1px solid #fdba74' }}
             >
-              <div className="d-flex align-items-start gap-3">
+              <div className="d-flex align-items-start gap-3 flex-grow-1" style={{ minWidth: 0 }}>
                 <div
                   className="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0"
                   style={{ width: '44px', height: '44px', backgroundColor: '#fed7aa', color: '#c2410c' }}
                 >
                   <i className="fas fa-exclamation-triangle fa-lg"></i>
                 </div>
-                <div>
-                  <div className="d-flex align-items-center gap-2 mb-1">
+                <div style={{ minWidth: 0 }}>
+                  <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
                     <h6 className="fw-bold mb-0" style={{ color: '#9a3412' }}>
-                      Seller Account Suspended — KYC Verification Pending
+                      {isExplicitlySuspended
+                        ? 'Seller Account Suspended — KYC Review Required'
+                        : 'Seller Account Under Review — KYC Verification Pending'}
                     </h6>
-                    <span className="badge bg-danger text-white">SUSPENDED</span>
+                    <span className={`badge ${isExplicitlySuspended ? 'bg-danger text-white' : 'bg-warning text-dark'}`}>
+                      {isExplicitlySuspended ? 'SUSPENDED' : 'UNDER REVIEW'}
+                    </span>
                   </div>
-                  <p className="small mb-0" style={{ color: '#7c2d12' }}>
+                  <p className="small mb-0" style={{ color: '#7c2d12', lineHeight: '1.5' }}>
                     Your seller account is currently under compliance review by Admin. Only <strong>Overview</strong> and{' '}
                     <strong>Mill Profile & KYC</strong> are accessible. Catalog listings, incoming orders, RFQs, and payouts will remain locked until an Administrator activates your account.
                   </p>
                 </div>
               </div>
-              <div className="d-flex align-items-center gap-2 flex-shrink-0 w-100 w-md-auto justify-content-end">
+              <div className="d-flex flex-wrap align-items-center gap-2 flex-shrink-0">
                 <button
                   type="button"
-                  className="btn btn-sm btn-outline-warning text-dark fw-semibold"
+                  className="btn btn-sm btn-outline-warning text-dark fw-semibold text-nowrap"
                   onClick={() => setActiveTab('profile')}
                 >
                   <i className="fas fa-file-contract me-1"></i> Mill Profile & KYC
                 </button>
                 <button
                   type="button"
-                  className="btn btn-sm text-white fw-semibold"
+                  className="btn btn-sm text-white fw-semibold text-nowrap"
                   style={{ backgroundColor: '#ea580c' }}
                   onClick={() => setShowContactAdminModal(true)}
                 >
@@ -1293,8 +1311,8 @@ export default function SellerDashboard() {
             <div className="d-flex align-items-center gap-2">
               <h4 className="fw-bold mb-0 text-dark">Mill & Business Profile (KYC)</h4>
               {isSuspended ? (
-                <span className="badge bg-danger-subtle text-danger border border-danger ms-2 py-1.5 px-2.5">
-                  <i className="fas fa-clock me-1"></i> Under Review (Suspended)
+                <span className={`badge ms-2 py-1.5 px-2.5 ${isExplicitlySuspended ? 'bg-danger-subtle text-danger border border-danger' : 'bg-warning-subtle text-warning-emphasis border border-warning'}`}>
+                  <i className="fas fa-clock me-1"></i> {isExplicitlySuspended ? 'Suspended' : 'Under Review'}
                 </span>
               ) : (
                 <span className="badge bg-success-subtle text-success border border-success ms-2 py-1.5 px-2.5">
@@ -1317,7 +1335,7 @@ export default function SellerDashboard() {
             <div className="alert alert-warning border-warning small mb-4 d-flex align-items-center gap-2">
               <i className="fas fa-info-circle text-warning fs-5"></i>
               <div>
-                <strong>Notice:</strong> Your seller account is suspended awaiting Admin verification. You can view or update your KYC details below. To expedite approval, contact Admin at <strong>info@goeazymart.com</strong> or WhatsApp <strong>+91 91767 60808</strong>.
+                <strong>Notice:</strong> Your seller account is {isExplicitlySuspended ? 'suspended' : 'under review'} awaiting Admin KYC verification. You can view or update your KYC details below. To expedite approval, contact Admin at <strong>info@goeazymart.com</strong> or WhatsApp <strong>+91 91767 60808</strong>.
               </div>
             </div>
           )}
@@ -2037,7 +2055,7 @@ export default function SellerDashboard() {
       <Modal
         isOpen={showContactAdminModal}
         onClose={() => setShowContactAdminModal(false)}
-        title="Seller Account Suspended • Verification Pending"
+        title={isExplicitlySuspended ? 'Seller Account Suspended • Review Required' : 'Seller Account Under Review • KYC Pending'}
         maxWidth="500px"
       >
         <div className="p-3 text-center">
@@ -2051,7 +2069,7 @@ export default function SellerDashboard() {
             Account Under KYC Review
           </h5>
           <p className="text-muted small mb-4">
-            Your seller account is currently in <strong>SUSPENDED</strong> status awaiting compliance verification by Goeazymart Admin.
+            Your seller account is currently in <strong>{isExplicitlySuspended ? 'SUSPENDED' : 'UNDER REVIEW'}</strong> status awaiting compliance verification by Goeazymart Admin.
             <br />
             Only <strong>Overview</strong> and <strong>Mill Profile & KYC</strong> are accessible. All other sections (Catalog, Orders, RFQs, Messages, Payouts) remain locked until an Admin activates your profile.
           </p>

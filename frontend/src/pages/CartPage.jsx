@@ -239,14 +239,21 @@ export default function CartPage() {
                 </form>
 
                 {/* Checkout Link */}
-                <Link
-                  to="/checkout"
-                  className="btn text-white w-100 py-3 fw-bold rounded-3 shadow-sm d-flex align-items-center justify-content-center gap-2 mb-2"
-                  style={{ backgroundColor: colors.primary }}
-                >
-                  <span>Proceed to Checkout</span>
-                  <i className="fas fa-arrow-right"></i>
-                </Link>
+                {(currentUser?.role || '').toLowerCase() === 'admin' ? (
+                  <div className="alert alert-warning border-warning small text-center mb-2">
+                    <i className="fas fa-user-shield text-danger me-1"></i>
+                    Admin accounts are not allowed to place orders.
+                  </div>
+                ) : (
+                  <Link
+                    to="/checkout"
+                    className="btn text-white w-100 py-3 fw-bold rounded-3 shadow-sm d-flex align-items-center justify-content-center gap-2 mb-2"
+                    style={{ backgroundColor: colors.primary }}
+                  >
+                    <span>Proceed to Checkout</span>
+                    <i className="fas fa-arrow-right"></i>
+                  </Link>
+                )}
 
                 {!currentUser && (
                   <div className="small text-muted text-center mt-1 d-flex align-items-center justify-content-center gap-1.5" style={{ fontSize: '11.5px' }}>

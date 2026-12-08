@@ -32,7 +32,10 @@ public class OrderController {
     }
 
     @PostMapping
-    public ResponseEntity<Order> createOrder(@RequestBody Order order) {
+    public ResponseEntity<?> createOrder(@RequestBody Order order) {
+        if (service.isAdminOrderActor(order)) {
+            return ResponseEntity.status(403).body(Map.of("error", "Admin accounts are not allowed to place orders."));
+        }
         Order created = service.addOrder(order);
         return ResponseEntity.ok(created);
     }

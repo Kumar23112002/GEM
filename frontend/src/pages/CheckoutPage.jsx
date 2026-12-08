@@ -10,10 +10,11 @@ import { api } from '../services/api';
 import { colors } from '../theme/colors';
 
 export default function CheckoutPage() {
-  const { cart, totals, clearCart } = useCart();
+  const { cart, totals, clearCart, showToast } = useCart();
   const { currentUser, login } = useAuth();
   const { formatPrice, convertPrice, currentCurrency } = useCurrency();
   const navigate = useNavigate();
+  const isAdminUser = (currentUser?.role || '').toLowerCase() === 'admin';
 
   const [formData, setFormData] = useState({
     firstName: currentUser?.name ? currentUser.name.split(' ')[0] : '',
@@ -60,6 +61,10 @@ export default function CheckoutPage() {
     e.preventDefault();
     if (!currentUser) {
       setShowAuthModal(true);
+      return;
+    }
+    if (isAdminUser) {
+      showToast?.('Admin accounts cannot place orders.', 'warning');
       return;
     }
     setSubmitting(true);
@@ -370,7 +375,12 @@ export default function CheckoutPage() {
                   ))}
                 </div>
 
-                {!currentUser ? (
+                {isAdminUser ? (
+                  <div className="alert alert-warning border-warning small mt-2 mb-0 d-flex align-items-center gap-2">
+                    <i className="fas fa-user-shield text-danger"></i>
+                    <span>Admin accounts are governance-only and cannot place orders.</span>
+                  </div>
+                ) : !currentUser ? (
                   <button
                     type="button"
                     onClick={() => setShowAuthModal(true)}

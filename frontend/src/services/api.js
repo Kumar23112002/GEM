@@ -196,6 +196,15 @@ export const api = {
 
   // AUTH
   async login(email, password) {
+    const normalizeUser = (u) => {
+      if (!u) return u;
+      const role = (u.role || 'buyer').trim().toLowerCase();
+      return {
+        ...u,
+        role,
+        redirect: role === 'admin' ? '/admin-dashboard' : role === 'seller' ? '/seller-dashboard' : '/buyer-dashboard',
+      };
+    };
     return request('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }, () => {
       const cleanEmail = email.trim().toLowerCase();
       const allUsers = [...DEMO_USERS, ...getStorage('registered_users', [])];
@@ -209,10 +218,18 @@ export const api = {
         return false;
       });
       if (match) {
-        localStorage.setItem('goeazy_user', JSON.stringify(match));
-        return { success: true, user: match };
+        const normalized = normalizeUser(match);
+        localStorage.setItem('goeazy_user', JSON.stringify(normalized));
+        return { success: true, user: normalized };
       }
       return { success: false, message: 'Invalid credentials. Please check your email and password or use the 1-Click Demo buttons below.' };
+    }).then(res => {
+      if (res?.success && res.user) {
+        const normalized = normalizeUser(res.user);
+        localStorage.setItem('goeazy_user', JSON.stringify(normalized));
+        return { ...res, user: normalized };
+      }
+      return res;
     });
   },
 
@@ -224,26 +241,27 @@ export const api = {
       ...userData,
       name: computedName,
       company: computedCompany,
-      status: isSeller ? 'suspended' : 'active',
+      status: isSeller ? 'pending' : 'active',
       kycStatus: isSeller ? 'pending' : 'verified',
     };
     return request('/auth/register', { method: 'POST', body: JSON.stringify(payload) }, () => {
       const registered = getStorage('registered_users', []);
+      const role = (userData.role || 'buyer').trim().toLowerCase();
       const newUser = {
         id: `U-${Date.now()}`,
         email: userData.email,
         password: userData.password,
-        role: userData.role || 'buyer',
+        role,
         name: userData.companyName || userData.shopName || `${userData.firstName || ''} ${userData.lastName || ''}`.trim() || 'Valued Trader',
         avatar: `https://randomuser.me/api/portraits/${userData.gender === 'female' ? 'women' : 'men'}/${Math.floor(Math.random() * 80) + 10}.jpg`,
-        redirect: isSeller ? '/seller-dashboard' : userData.role === 'admin' ? '/admin-dashboard' : '/buyer-dashboard',
+        redirect: isSeller ? '/seller-dashboard' : role === 'admin' ? '/admin-dashboard' : '/buyer-dashboard',
         company: userData.companyName || userData.shopName || 'Independent',
         phone: userData.phone || '',
         country: userData.country || 'India',
         city: userData.city || 'Mumbai',
         registeredAt: new Date().toISOString(),
         joined: new Date().toISOString().split('T')[0],
-        status: isSeller ? 'suspended' : 'active',
+        status: isSeller ? 'pending' : 'active',
         kycStatus: isSeller ? 'pending' : 'verified',
         gstin: userData.gstin || '',
         pan: userData.pan || '',
@@ -264,18 +282,28 @@ export const api = {
       }
       setStorage('users', allUsers);
 
-      localStorage.setItem('goeazy_user', JSON.stringify(newUser));
+      if (!isSeller) {
+        localStorage.setItem('goeazy_user', JSON.stringify(newUser));
+      }
       return { success: true, user: newUser };
     }).then(res => {
       if (res && res.user) {
         const u = res.user;
+        const r = (u.role || userData.role || 'buyer').trim().toLowerCase();
+        const kycVal = u.kycStatus || (isSeller ? 'pending' : 'verified');
         const normalized = {
           ...u,
-          status: u.status || (isSeller ? 'suspended' : 'active'),
-          kycStatus: u.kycStatus || (isSeller ? 'pending' : 'verified'),
-          redirect: isSeller ? '/seller-dashboard' : u.role === 'admin' ? '/admin-dashboard' : '/buyer-dashboard',
+          role: r,
+          status:
+            isSeller && (!u.status || (u.status === 'suspended' && kycVal === 'pending'))
+              ? 'pending'
+              : u.status || (isSeller ? 'pending' : 'active'),
+          kycStatus: kycVal,
+          redirect: r === 'seller' ? '/seller-dashboard' : r === 'admin' ? '/admin-dashboard' : '/buyer-dashboard',
         };
-        localStorage.setItem('goeazy_user', JSON.stringify(normalized));
+        if (!isSeller) {
+          localStorage.setItem('goeazy_user', JSON.stringify(normalized));
+        }
 
         const allUsers = getStorage('users', INITIAL_ADMIN_USERS);
         const existingIdx = allUsers.findIndex(x => (x.email && u.email && x.email.toLowerCase() === u.email.toLowerCase()) || x.id === u.id);
@@ -765,7 +793,7 @@ export const api = {
   },
 
   async updateUserStatus(userId, status, kycStatus) {
-    const resolvedKyc = kycStatus || (status === 'active' ? 'verified' : 'pending');
+    const resolvedKyc = kycStatus || (status === 'active' ? 'verified' : status === 'suspended' ? 'rejected' : 'pending');
     const syncLocal = () => {
       const users = getStorage('users', INITIAL_ADMIN_USERS);
       const u = users.find(x => x.id === userId || (x.email && String(x.email).toLowerCase() === String(userId).toLowerCase()));

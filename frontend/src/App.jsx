@@ -1,6 +1,6 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
 import { WishlistProvider } from './context/WishlistContext';
 import { CMSProvider } from './context/CMSContext';
@@ -23,6 +23,26 @@ import HowItWorksPage from './pages/HowItWorksPage';
 import BuyerDashboard from './pages/BuyerDashboard';
 import SellerDashboard from './pages/SellerDashboard';
 import AdminDashboard from './pages/AdminDashboard';
+
+function getDashboardForRole(role) {
+  const r = (role || 'buyer').trim().toLowerCase();
+  if (r === 'admin') return '/admin-dashboard';
+  if (r === 'seller') return '/seller-dashboard';
+  return '/buyer-dashboard';
+}
+
+function RoleProtectedRoute({ allowedRoles, children }) {
+  const { currentUser } = useAuth();
+  if (!currentUser) {
+    return <Navigate to="/login" replace />;
+  }
+  const role = (currentUser.role || 'buyer').trim().toLowerCase();
+  const normalizedRole = role === 'retailer' ? 'buyer' : role;
+  if (!allowedRoles.includes(normalizedRole)) {
+    return <Navigate to={getDashboardForRole(normalizedRole)} replace />;
+  }
+  return children;
+}
 
 export default function App() {
   return (
@@ -52,9 +72,30 @@ export default function App() {
                 <Route path="/register" element={<RegisterPage />} />
 
                 {/* Role Dashboards */}
-                <Route path="/buyer-dashboard" element={<BuyerDashboard />} />
-                <Route path="/seller-dashboard" element={<SellerDashboard />} />
-                <Route path="/admin-dashboard" element={<AdminDashboard />} />
+                <Route
+                  path="/buyer-dashboard"
+                  element={
+                    <RoleProtectedRoute allowedRoles={['buyer']}>
+                      <BuyerDashboard />
+                    </RoleProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/seller-dashboard"
+                  element={
+                    <RoleProtectedRoute allowedRoles={['seller']}>
+                      <SellerDashboard />
+                    </RoleProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin-dashboard"
+                  element={
+                    <RoleProtectedRoute allowedRoles={['admin']}>
+                      <AdminDashboard />
+                    </RoleProtectedRoute>
+                  }
+                />
 
                 {/* Fallback */}
                 <Route path="*" element={<Navigate to="/" replace />} />

@@ -7,7 +7,7 @@ const STATUS_BADGE = {
   ordered: { bg: '#dbeafe', color: '#1d4ed8', border: '#93c5fd', label: '✓ CONTRACT ORDER CREATED' },
   rejected: { bg: '#fee2e2', color: '#b91c1c', border: '#fca5a5', label: '✕ REJECTED' },
   closed: { bg: '#f1f5f9', color: '#475569', border: '#cbd5e1', label: '🔒 CLOSED BY ADMIN' },
-  active: { bg: '#fef3c7', color: '#b45309', border: '#fde68a', label: '● ACTIVE' },
+  active: { bg: '#dcfce7', color: '#15803d', border: '#86efac', label: '● ACTIVE' },
 };
 
 function normalizeAmount(raw) {

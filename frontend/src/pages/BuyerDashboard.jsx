@@ -1,17 +1,19 @@
 import React, { useState, useEffect } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import DashboardLayout from '../components/dashboard/DashboardLayout';
 import NegotiationWorkspace from '../components/dashboard/NegotiationWorkspace';
 import StatCard from '../components/dashboard/StatCard';
 import Modal from '../components/common/Modal';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
+import { useWishlist } from '../context/WishlistContext';
 import { api } from '../services/api';
 import { colors } from '../theme/colors';
 
 export default function BuyerDashboard() {
   const { currentUser } = useAuth();
   const { addToCart, showToast } = useCart();
+  const { wishlist, removeFromWishlist } = useWishlist();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
@@ -19,7 +21,6 @@ export default function BuyerDashboard() {
   const [orders, setOrders] = useState([]);
   const [rfqs, setRfqs] = useState([]);
   const [negotiations, setNegotiations] = useState([]);
-  const [wishlist, setWishlist] = useState([]);
   const [addresses, setAddresses] = useState([]);
   const [payments, setPayments] = useState([]);
   const [orderFilter, setOrderFilter] = useState('all');
@@ -73,11 +74,10 @@ export default function BuyerDashboard() {
 
   useEffect(() => {
     async function loadData() {
-      const [ord, r, neg, w, addr, p] = await Promise.all([
+      const [ord, r, neg, addr, p] = await Promise.all([
         api.getOrders(),
         api.getRFQs(),
         api.getNegotiations(),
-        api.getWishlist(),
         api.getAddresses(),
         api.getPayments(),
       ]);
@@ -105,7 +105,6 @@ export default function BuyerDashboard() {
           return exists ? prev : negList[0].id;
         });
       }
-      setWishlist(w || []);
       setAddresses(addr || []);
       setPayments(p || []);
     }
@@ -672,43 +671,67 @@ export default function BuyerDashboard() {
       {/* WISHLIST TAB */}
       {activeTab === 'wishlist' && (
         <div className="card border-0 shadow-sm rounded-4 p-4" style={{ backgroundColor: colors.white }}>
-          <h4 className="fw-bold mb-4 text-dark">Saved Commodity Watchlist ({wishlist.length})</h4>
-          <div className="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-4 g-3">
-            {wishlist.map((item) => (
-              <div key={item.id} className="col">
-                <div className="card h-100 border p-3 rounded-3 shadow-none">
-                  <img
-                    src={item.img}
-                    alt={item.title}
-                    className="img-fluid rounded mb-2 object-fit-contain"
-                    style={{ height: '140px' }}
-                  />
-                  <h6 className="fw-semibold text-truncate small mb-1">{item.title}</h6>
-                  <div className="small text-muted mb-2">{item.seller}</div>
-                  <div className="fw-bold mb-3" style={{ color: colors.primary, fontSize: '14.5px' }}>
-                    {item.category === 'retail' ? `₹${item.price.toLocaleString()}` : 'Price on RFQ'}
-                  </div>
-                  {item.category === 'retail' ? (
+          <h4 className="fw-bold mb-4 text-dark">Saved Commodity Wishlist ({wishlist.length})</h4>
+          {wishlist.length === 0 ? (
+            <div className="text-center py-5 text-muted">
+              <i className="far fa-heart fs-1 mb-3 d-block text-danger opacity-50"></i>
+              <div className="fw-semibold mb-1">Your wishlist is empty</div>
+              <div className="small mb-3">Save retail products or bulk commodities from the marketplace to track them here.</div>
+              <Link to="/search" className="btn btn-sm text-white fw-semibold px-3" style={{ backgroundColor: colors.primary }}>
+                Browse Marketplace
+              </Link>
+            </div>
+          ) : (
+            <div className="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-4 g-3">
+              {wishlist.map((item) => (
+                <div key={item.id} className="col">
+                  <div className="card h-100 border p-3 rounded-3 shadow-none position-relative">
                     <button
                       type="button"
-                      onClick={() => addToCart(item)}
-                      className="btn btn-sm btn-outline-success w-100"
+                      onClick={() => removeFromWishlist(item.id)}
+                      className="btn btn-sm btn-light position-absolute top-0 end-0 m-2 rounded-circle text-danger"
+                      title="Remove from Wishlist"
+                      style={{ width: '28px', height: '28px', padding: 0 }}
                     >
-                      <i className="fas fa-shopping-cart me-1"></i> Add to Cart
+                      <i className="fas fa-trash-alt" style={{ fontSize: '11px' }}></i>
                     </button>
-                  ) : (
-                    <Link
-                      to={`/product/${item.productId || item.id}?action=rfq`}
-                      className="btn btn-sm text-white w-100"
-                      style={{ backgroundColor: colors.primary }}
-                    >
-                      <i className="fas fa-file-invoice me-1"></i> Request RFQ
+                    <Link to={`/product/${item.id}`} className="text-center mb-2 d-block">
+                      <img
+                        src={item.img}
+                        alt={item.title}
+                        className="img-fluid rounded object-fit-contain"
+                        style={{ height: '140px' }}
+                      />
                     </Link>
-                  )}
+                    <Link to={`/product/${item.id}`} className="text-decoration-none text-dark">
+                      <h6 className="fw-semibold text-truncate small mb-1">{item.title}</h6>
+                    </Link>
+                    <div className="small text-muted mb-2">{item.seller}</div>
+                    <div className="fw-bold mb-3" style={{ color: colors.primary, fontSize: '14.5px' }}>
+                      {item.category === 'retail' ? `₹${Number(item.price || 0).toLocaleString()}` : 'Price on RFQ'}
+                    </div>
+                    {item.category === 'retail' ? (
+                      <button
+                        type="button"
+                        onClick={() => addToCart(item)}
+                        className="btn btn-sm btn-outline-success w-100 mt-auto"
+                      >
+                        <i className="fas fa-shopping-cart me-1"></i> Add to Cart
+                      </button>
+                    ) : (
+                      <Link
+                        to={`/product/${item.productId || item.id}?action=rfq`}
+                        className="btn btn-sm text-white w-100 mt-auto"
+                        style={{ backgroundColor: colors.primary }}
+                      >
+                        <i className="fas fa-file-invoice me-1"></i> Request RFQ
+                      </Link>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

@@ -105,12 +105,28 @@ export default function LoginPage() {
     }
   };
 
+  const getRoleDashboard = (role) => {
+    const r = (role || 'buyer').trim().toLowerCase();
+    if (r === 'admin') return '/admin-dashboard';
+    if (r === 'seller') return '/seller-dashboard';
+    return '/buyer-dashboard';
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg('');
     const res = await login(email, password);
     if (res.success && res.user) {
-      navigate(redirectUrl || res.user.redirect || '/buyer-dashboard');
+      const roleHome = getRoleDashboard(res.user.role);
+      const isDashboardRedirect = redirectUrl && (
+        redirectUrl.includes('buyer-dashboard') ||
+        redirectUrl.includes('seller-dashboard') ||
+        redirectUrl.includes('admin-dashboard')
+      );
+      const isAdminBlockedRedirect = (res.user.role || '').toLowerCase() === 'admin' &&
+        redirectUrl && (redirectUrl.includes('checkout') || redirectUrl.includes('cart'));
+      const target = !redirectUrl || isDashboardRedirect || isAdminBlockedRedirect ? roleHome : redirectUrl;
+      navigate(target);
     } else {
       setErrorMsg(res.message || 'Invalid email or password.');
     }

@@ -236,7 +236,7 @@ export default function ContactPage() {
                 </div>
                 <div>
                   <strong className="text-dark d-block">🇦🇪 Middle East Trade Desk (UAE)</strong>
-                  <span className="text-muted">Dubai Silicon Oasis, DTEC Hub, Building 4, Dubai, UAE</span>
+                  <span className="text-muted">Vuepo270 Campass Building, Al HulailaFZ, Ras Al Khaima, UAE</span>
                 </div>
               </div>
             </div>

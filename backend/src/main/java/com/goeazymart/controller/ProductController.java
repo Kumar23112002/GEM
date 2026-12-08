@@ -57,4 +57,16 @@ public class ProductController {
         if (removed) return ResponseEntity.ok().build();
         return ResponseEntity.notFound().build();
     }
+
+    @GetMapping("/{id}/reviews")
+    public List<com.goeazymart.model.ProductReview> getProductReviews(@PathVariable Long id) {
+        return service.getProductReviews(id);
+    }
+
+    @PostMapping("/{id}/reviews")
+    public ResponseEntity<com.goeazymart.model.ProductReview> addProductReview(
+            @PathVariable Long id,
+            @RequestBody com.goeazymart.model.ProductReview review) {
+        return ResponseEntity.ok(service.addProductReview(id, review));
+    }
 }

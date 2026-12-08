@@ -60,6 +60,7 @@ export const DEFAULT_CMS = {
   },
   footer: {
     aboutText: 'A state-of-the-art global marketplace connecting verified buyers and suppliers for retail goods, agricultural soft commodities, and industrial raw materials.',
+    address: 'Vuepo270 Campass Building, Al HulailaFZ, Ras Al Khaima, UAE',
     copyright: '© 2026 Goeazymart Global Platform. All rights reserved.',
   }
 };

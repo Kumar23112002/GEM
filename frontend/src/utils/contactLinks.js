@@ -2,6 +2,7 @@ export const DEFAULT_CONTACT_INFO = {
   phone: '+971 541421313',
   whatsapp: '+91 91767 60808',
   email: 'info@goeazymart.com',
+  address: 'Vuepo270 Campass Building, Al HulailaFZ, Ras Al Khaima, UAE',
 };
 
 export function resolveSiteContacts(cmsContent) {
@@ -9,6 +10,7 @@ export function resolveSiteContacts(cmsContent) {
     phone: cmsContent?.topBar?.phone || DEFAULT_CONTACT_INFO.phone,
     whatsapp: cmsContent?.topBar?.whatsapp || DEFAULT_CONTACT_INFO.whatsapp,
     email: cmsContent?.topBar?.supportEmail || DEFAULT_CONTACT_INFO.email,
+    address: cmsContent?.footer?.address || DEFAULT_CONTACT_INFO.address,
   };
 }
 

@@ -28,6 +28,7 @@ public class MarketplaceService {
     private final AuditLogRepository auditLogRepository;
     private final WishlistItemRepository wishlistItemRepository;
     private final ClientLeadRepository clientLeadRepository;
+    private final ProductReviewRepository productReviewRepository;
 
     public MarketplaceService(
             ProductRepository productRepository,
@@ -42,7 +43,8 @@ public class MarketplaceService {
             CmsContentRepository cmsContentRepository,
             AuditLogRepository auditLogRepository,
             WishlistItemRepository wishlistItemRepository,
-            ClientLeadRepository clientLeadRepository
+            ClientLeadRepository clientLeadRepository,
+            ProductReviewRepository productReviewRepository
     ) {
         this.productRepository = productRepository;
         this.userRepository = userRepository;
@@ -57,6 +59,7 @@ public class MarketplaceService {
         this.auditLogRepository = auditLogRepository;
         this.wishlistItemRepository = wishlistItemRepository;
         this.clientLeadRepository = clientLeadRepository;
+        this.productReviewRepository = productReviewRepository;
     }
 
     @PostConstruct
@@ -525,7 +528,9 @@ public class MarketplaceService {
 
     // ==================== AUDIT LOGS ====================
     public List<AuditLog> getAuditLogs() {
-        return auditLogRepository.findAll();
+        List<AuditLog> list = new ArrayList<>(auditLogRepository.findAll());
+        list.sort((a, b) -> Long.compare(b.getId() != null ? b.getId() : 0L, a.getId() != null ? a.getId() : 0L));
+        return list;
     }
 
     public AuditLog addAuditLog(AuditLog log) {
@@ -533,6 +538,67 @@ public class MarketplaceService {
             log.setTime(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
         }
         return auditLogRepository.save(log);
+    }
+
+    public void recordAuthAudit(User user, String actionTitle, String device, String ipAddress) {
+        if (user == null) return;
+        AuditLog log = new AuditLog();
+        log.setAdmin((user.getName() != null && !user.getName().isBlank()) ? user.getName() : user.getEmail());
+        log.setAction(actionTitle + " (" + (user.getRole() != null ? user.getRole().toUpperCase() : "USER") + ")");
+        log.setTarget(user.getEmail() != null ? user.getEmail() : user.getId());
+        log.setTime(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
+        log.setType("auth");
+        log.setDevice(device != null && !device.isBlank() ? device : "Unknown Device");
+        log.setIpAddress(ipAddress != null && !ipAddress.isBlank() ? ipAddress : "Unknown");
+        auditLogRepository.save(log);
+    }
+
+    public User updateUserProfile(String userId, Map<String, Object> updates) {
+        if (userId == null || updates == null) return null;
+        return userRepository.findById(userId).map(u -> {
+            if (updates.get("name") != null) u.setName(String.valueOf(updates.get("name")));
+            if (updates.get("company") != null) u.setCompany(String.valueOf(updates.get("company")));
+            if (updates.get("gstin") != null) u.setGstin(String.valueOf(updates.get("gstin")));
+            if (updates.get("pan") != null) u.setPan(String.valueOf(updates.get("pan")));
+            if (updates.get("address") != null) u.setAddress(String.valueOf(updates.get("address")));
+            if (updates.get("city") != null) u.setCity(String.valueOf(updates.get("city")));
+            if (updates.get("phone") != null) u.setPhone(String.valueOf(updates.get("phone")));
+            if (updates.get("avatar") != null) u.setAvatar(String.valueOf(updates.get("avatar")));
+            if (updates.get("gstDocumentUrl") != null) u.setGstDocumentUrl(String.valueOf(updates.get("gstDocumentUrl")));
+            if (updates.get("panDocumentUrl") != null) u.setPanDocumentUrl(String.valueOf(updates.get("panDocumentUrl")));
+            if (updates.get("kycDocumentUrl") != null) u.setKycDocumentUrl(String.valueOf(updates.get("kycDocumentUrl")));
+            return userRepository.save(u);
+        }).orElse(null);
+    }
+
+    // ==================== PRODUCT REVIEWS ====================
+    public List<ProductReview> getProductReviews(Long productId) {
+        if (productId == null) return List.of();
+        return productReviewRepository.findByProductIdOrderByIdDesc(productId);
+    }
+
+    public ProductReview addProductReview(Long productId, ProductReview review) {
+        review.setId(null);
+        review.setProductId(productId);
+        if (review.getRating() == null || review.getRating() < 1 || review.getRating() > 5) {
+            review.setRating(5);
+        }
+        if (review.getReviewerName() == null || review.getReviewerName().isBlank()) {
+            review.setReviewerName("Verified Buyer");
+        }
+        if (review.getCreatedAt() == null || review.getCreatedAt().isBlank()) {
+            review.setCreatedAt(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")));
+        }
+        ProductReview saved = productReviewRepository.save(review);
+
+        List<ProductReview> all = productReviewRepository.findByProductIdOrderByIdDesc(productId);
+        productRepository.findById(productId).ifPresent(p -> {
+            p.setReviews(all.size());
+            double avg = all.stream().mapToInt(r -> r.getRating() != null ? r.getRating() : 5).average().orElse(5.0);
+            p.setRating(Math.round(avg * 10.0) / 10.0);
+            productRepository.save(p);
+        });
+        return saved;
     }
 
     // ==================== BUYER ADDRESSES ====================

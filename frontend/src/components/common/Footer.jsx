@@ -53,10 +53,6 @@ export default function Footer() {
             <p className="small mb-2" style={{ lineHeight: '1.6' }}>
               {cmsContent?.footer?.aboutText || 'A state-of-the-art global marketplace connecting verified buyers and suppliers for retail goods, agricultural soft commodities, and industrial raw materials.'}
             </p>
-            <div className="small mb-3 d-flex align-items-start gap-2 text-light opacity-75" style={{ lineHeight: '1.5' }}>
-              <i className="fas fa-map-marker-alt text-success mt-1 flex-shrink-0"></i>
-              <span>{contacts.address || 'Vuepo270 Campass Building, Al HulailaFZ, Ras Al Khaima, UAE'}</span>
-            </div>
             <div className="d-flex gap-2">
               <a href="#linkedin" className="btn btn-sm btn-outline-secondary rounded-circle" style={{ width: '34px', height: '34px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <i className="fab fa-linkedin-in text-light"></i>

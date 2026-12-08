@@ -601,7 +601,7 @@ export default function Navbar() {
                   className="nav-link px-3 py-2 fw-medium d-flex align-items-center"
                   style={{ fontSize: '13.5px', color: colors.darkBlue }}
                 >
-                  <i className="fas fa-home me-1 text-secondary" style={{ fontSize: '13px' }}></i> Home
+                  <i className="me-1 text-secondary" style={{ fontSize: '13px' }}></i> Home
                 </Link>
               )}
               <Link

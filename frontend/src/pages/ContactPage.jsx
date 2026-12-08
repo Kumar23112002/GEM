@@ -231,10 +231,6 @@ export default function ContactPage() {
               <h5 className="fw-bold mb-3" style={{ color: colors.darkBlue }}>Key Hubs</h5>
               <div className="d-flex flex-column gap-3 small">
                 <div>
-                  <strong className="text-dark d-block">🇮🇳 Global Headquarters (India)</strong>
-                  <span className="text-muted">Tower B, DLF Cyber City, Phase III, Gurugram, Haryana 122002</span>
-                </div>
-                <div>
                   <strong className="text-dark d-block">🇦🇪 Middle East Trade Desk (UAE)</strong>
                   <span className="text-muted">Vuepo270 Campass Building, Al HulailaFZ, Ras Al Khaima, UAE</span>
                 </div>

@@ -24,10 +24,12 @@ export default function AdminDashboard() {
   const [negotiations, setNegotiations] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
   const [clientLeads, setClientLeads] = useState([]);
+  const [products, setProducts] = useState([]);
 
   // Bulk import & Rules state
   const [bulkImportOpen, setBulkImportOpen] = useState(false);
   const [bulkCsvText, setBulkCsvText] = useState('Basmati 1121 Steam,soft,1650,500,25 MT,SKU-1121\nElectrolytic Copper Cathode,hard,3400,200,10 MT,SKU-CU01');
+  const [bulkFileName, setBulkFileName] = useState('');
   const [maxNegRounds, setMaxNegRounds] = useState('5');
   const [quoteValidityDays, setQuoteValidityDays] = useState('14');
 
@@ -98,7 +100,7 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     async function loadData() {
-      const [st, u, c, d, o, r, negs, a, leads] = await Promise.all([
+      const [st, u, c, d, o, r, negs, a, leads, prods] = await Promise.all([
         api.getAdminStats(),
         api.getAdminUsers(),
         api.getCategories(),
@@ -108,6 +110,7 @@ export default function AdminDashboard() {
         api.getNegotiations(),
         api.getAuditLogs(),
         api.getClientLeads(),
+        api.getProducts(),
       ]);
       setStats(st);
       setUsers(u);
@@ -118,6 +121,7 @@ export default function AdminDashboard() {
       setNegotiations(negs || []);
       setAuditLogs(a);
       setClientLeads(Array.isArray(leads) ? leads : []);
+      setProducts(Array.isArray(prods) ? prods : []);
     }
     loadData();
   }, []);
@@ -137,25 +141,107 @@ export default function AdminDashboard() {
     showToast(`Exported ${filename} successfully!`);
   };
 
+  const parseBulkProductsPayload = (rawText) => {
+    const trimmed = (rawText || '').trim();
+    if (!trimmed) return [];
+
+    // Support JSON array or { products: [...] }
+    if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+      const parsed = JSON.parse(trimmed);
+      const arr = Array.isArray(parsed) ? parsed : Array.isArray(parsed.products) ? parsed.products : [];
+      return arr
+        .map((row) => {
+          const catSlug = String(row.category || 'soft').trim().toLowerCase();
+          return {
+            title: String(row.title || row.name || '').trim(),
+            category: catSlug,
+            categoryName:
+              row.categoryName ||
+              (catSlug === 'hard' ? 'Hard Commodities' : catSlug === 'retail' ? 'Retail Products' : 'Soft Commodities'),
+            price: Number(row.price) || 100,
+            stock: Number(row.stock) || 100,
+            moq: row.moq || '1 MT',
+            sku: row.sku || '',
+            seller: row.seller || 'Punjab Agro Mills',
+            location: row.location || 'India',
+            img: row.img || '',
+            description: row.description || '',
+            currency: row.currency || 'AED',
+          };
+        })
+        .filter((x) => x.title);
+    }
+
+    // Parse CSV (supports optional header row + quoted fields)
+    const lines = trimmed.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const items = [];
+    lines.forEach((line, idx) => {
+      const cols = [];
+      let cur = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          inQuotes = !inQuotes;
+        } else if (ch === ',' && !inQuotes) {
+          cols.push(cur.trim());
+          cur = '';
+        } else {
+          cur += ch;
+        }
+      }
+      cols.push(cur.trim());
+      if (idx === 0 && (cols[0] || '').toLowerCase() === 'title') {
+        return; // skip CSV header row
+      }
+      const [title, category = 'soft', price = '100', stock = '100', moq = '1 MT', sku = ''] = cols;
+      const catSlug = (category || 'soft').trim().toLowerCase();
+      if (title) {
+        items.push({
+          title,
+          category: catSlug,
+          categoryName:
+            catSlug === 'hard' ? 'Hard Commodities' : catSlug === 'retail' ? 'Retail Products' : 'Soft Commodities',
+          price: Number(price) || 100,
+          stock: Number(stock) || 100,
+          moq: moq || '1 MT',
+          sku: sku || '',
+          currency: 'AED',
+        });
+      }
+    });
+    return items;
+  };
+
+  const handleBulkFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setBulkFileName(file.name);
+    const reader = new FileReader();
+    reader.onload = () => {
+      setBulkCsvText(String(reader.result || ''));
+    };
+    reader.readAsText(file);
+  };
+
   const handleBulkCsvSubmit = async (e) => {
     e.preventDefault();
-    const lines = bulkCsvText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    const items = lines.map((line) => {
-      const [title, category = 'soft', price = '100', stock = '100', moq = '1 MT', sku = ''] = line.split(',').map((s) => s.trim());
-      return {
-        title,
-        category: category.toLowerCase(),
-        categoryName: category === 'hard' ? 'Hard Commodities' : category === 'retail' ? 'Retail Products' : 'Soft Commodities',
-        price: Number(price) || 100,
-        stock: Number(stock) || 100,
-        moq,
-        sku,
-        currency: 'AED',
-      };
-    }).filter((x) => x.title);
-    if (items.length === 0) return;
+    let items = [];
+    try {
+      items = parseBulkProductsPayload(bulkCsvText);
+    } catch (err) {
+      showToast('Invalid JSON or CSV format. Please check the file contents.', 'danger');
+      return;
+    }
+    if (items.length === 0) {
+      showToast('No valid product rows found to import.', 'warning');
+      return;
+    }
     await api.adminBulkImportProducts(items);
+    const updatedProducts = await api.getProducts();
+    setProducts(Array.isArray(updatedProducts) ? updatedProducts : []);
     setBulkImportOpen(false);
+    setBulkFileName('');
     showToast(`Imported ${items.length} products into live catalog!`);
   };
 
@@ -231,7 +317,7 @@ export default function AdminDashboard() {
     { id: 'themes', label: 'Website Themes', icon: 'fas fa-palette', badge: WEBSITE_THEMES.length },
     { id: 'cms', label: 'CMS & Site Content', icon: 'fas fa-edit', badge: 'Live' },
     { id: 'settings', label: 'Commission & Rules', icon: 'fas fa-sliders' },
-    { id: 'audit', label: 'Audit Trail', icon: 'fas fa-shield-halved', badge: auditLogs.length },
+    { id: 'audit', label: 'Audit Log', icon: 'fas fa-shield-halved', badge: auditLogs.length },
   ];
 
   const handleUpdateUserStatus = async (userId, newStatus, kycStatus) => {
@@ -792,7 +878,7 @@ export default function AdminDashboard() {
                 className="btn btn-outline-success fw-semibold"
                 onClick={() => setBulkImportOpen(true)}
               >
-                <i className="fas fa-file-csv me-1"></i> Bulk Upload (CSV)
+                <i className="fas fa-file-upload me-1"></i> Bulk Upload (CSV / JSON)
               </button>
               <button
                 type="button"
@@ -817,20 +903,30 @@ export default function AdminDashboard() {
                 </tr>
               </thead>
               <tbody className="small">
-                {categories.map((c) => (
-                  <tr key={c.id}>
-                    <td>
-                      <div className="d-flex align-items-center gap-2">
-                        <i className={`fas ${c.icon || 'fa-box'} text-success fs-5`}></i>
-                        <span className="fw-bold text-dark">{c.name}</span>
-                      </div>
-                    </td>
-                    <td className="font-monospace text-muted">/{c.slug}</td>
-                    <td><span className="badge bg-light text-dark border">{c.products} Items</span></td>
-                    <td className="text-muted small">{c.desc}</td>
-                    <td><span className="badge bg-success">ACTIVE</span></td>
-                  </tr>
-                ))}
+                {categories.map((c) => {
+                  const slug = (c.slug || '').trim().toLowerCase();
+                  const name = (c.name || '').trim().toLowerCase();
+                  const activeCount = products.filter((p) => {
+                    const pCat = (p.category || '').trim().toLowerCase();
+                    const pCatName = (p.categoryName || '').trim().toLowerCase();
+                    return (slug && pCat === slug) || (name && pCatName === name);
+                  }).length;
+                  const displayCount = products.length > 0 ? activeCount : (c.products || 0);
+                  return (
+                    <tr key={c.id}>
+                      <td>
+                        <div className="d-flex align-items-center gap-2">
+                          <i className={`fas ${c.icon || 'fa-box'} text-success fs-5`}></i>
+                          <span className="fw-bold text-dark">{c.name}</span>
+                        </div>
+                      </td>
+                      <td className="font-monospace text-muted">/{c.slug}</td>
+                      <td><span className="badge bg-light text-dark border">{displayCount} Items</span></td>
+                      <td className="text-muted small">{c.desc}</td>
+                      <td><span className="badge bg-success">ACTIVE</span></td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -2120,6 +2216,8 @@ export default function AdminDashboard() {
                   <th>Executive User</th>
                   <th>Action Executed</th>
                   <th>Target Entity</th>
+                  <th>Device / Browser</th>
+                  <th>IP Address</th>
                   <th>Timestamp</th>
                   <th>Category</th>
                 </tr>
@@ -2131,6 +2229,12 @@ export default function AdminDashboard() {
                     <td>{log.admin}</td>
                     <td className="fw-semibold">{log.action}</td>
                     <td>{log.target}</td>
+                    <td>
+                      <span className="badge bg-info-subtle text-info-emphasis border border-info-subtle">
+                        <i className="fas fa-laptop me-1"></i>{log.device || 'System / API'}
+                      </span>
+                    </td>
+                    <td className="font-monospace text-dark">{log.ipAddress || '—'}</td>
                     <td className="text-muted">{log.time}</td>
                     <td><span className="badge bg-light text-dark border text-uppercase">{log.type}</span></td>
                   </tr>
@@ -2419,16 +2523,32 @@ export default function AdminDashboard() {
         </form>
       </Modal>
 
-      {/* Bulk Commodity CSV Import Modal */}
+      {/* Bulk Commodity CSV / JSON Import Modal */}
       <Modal
         isOpen={bulkImportOpen}
         onClose={() => setBulkImportOpen(false)}
-        title="Bulk Commodity Upload (CSV)"
-        maxWidth="560px"
+        title="Bulk Commodity Upload (CSV / JSON)"
+        maxWidth="580px"
       >
         <form onSubmit={handleBulkCsvSubmit}>
+          <div className="mb-3 p-3 rounded-3 bg-light border">
+            <label className="form-label small fw-semibold d-block mb-1">
+              <i className="fas fa-folder-open text-success me-1"></i> Select Local CSV or JSON File
+            </label>
+            <input
+              type="file"
+              accept=".csv,.json,text/csv,application/json"
+              className="form-control form-control-sm"
+              onChange={handleBulkFileChange}
+            />
+            {bulkFileName && (
+              <div className="small text-success fw-semibold mt-1">
+                <i className="fas fa-check-circle me-1"></i> Loaded file: {bulkFileName}
+              </div>
+            )}
+          </div>
           <div className="mb-2 small text-muted">
-            Format per line: <code>Title, Category (retail/soft/hard), Price, Stock, MOQ, SKU</code>
+            Or paste CSV (<code>Title, Category (retail/soft/hard), Price, Stock, MOQ, SKU</code>) or JSON array:
           </div>
           <textarea
             className="form-control font-monospace small mb-3"

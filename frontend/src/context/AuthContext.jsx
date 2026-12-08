@@ -78,6 +78,19 @@ export function AuthProvider({ children }) {
       setCurrentUser(updatedUser);
       localStorage.setItem('goeazy_user', JSON.stringify(updatedUser));
 
+      if (updatedUser?.id) {
+        try {
+          const res = await api.updateUserProfile(updatedUser.id, updatedData);
+          if (res?.user && res.user.id) {
+            const merged = { ...updatedUser, ...res.user };
+            setCurrentUser(merged);
+            localStorage.setItem('goeazy_user', JSON.stringify(merged));
+          }
+        } catch (err) {
+          // fallback synced below
+        }
+      }
+
       try {
         const regUsers = JSON.parse(localStorage.getItem('gem_registered_users') || '[]');
         const idx = regUsers.findIndex(u => u.id === updatedUser.id || u.email === updatedUser.email);

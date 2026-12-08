@@ -7,7 +7,7 @@
 
 /* Typography & Reset */
 html, body {
-  overflow-x: hidden;
+  overflow-x: clip;
   width: 100%;
   max-width: 100%;
 }
@@ -243,7 +243,7 @@ a {
 
 /* ============================================================
    Floating WhatsApp & Callback Trade Support Widget
-   Stacked vertically on mobile (pina kinda), side-by-side on desktop
+   Stacked vertically (one below the other), icon-only circles
    ============================================================ */
 .floating-trade-support {
   position: fixed;
@@ -251,17 +251,9 @@ a {
   right: 20px;
   z-index: 1035;
   display: flex;
-  flex-direction: column-reverse;
-  align-items: flex-end;
+  flex-direction: column;
+  align-items: center;
   gap: 10px;
-}
-
-@media (min-width: 576px) {
-  .floating-trade-support {
-    flex-direction: row;
-    align-items: center;
-    gap: 10px;
-  }
 }
 
 .floating-callback-btn {
@@ -272,15 +264,6 @@ a {
   align-items: center;
   justify-content: center;
   padding: 0 !important;
-}
-
-@media (min-width: 576px) {
-  .floating-callback-btn {
-    width: auto !important;
-    height: auto !important;
-    border-radius: 50rem !important;
-    padding: 8px 16px !important;
-  }
 }
 
 /* ============================================================

@@ -146,17 +146,17 @@ export default function VisitorLeadCapture() {
           type="button"
           data-visitor-lead-trigger="true"
           onClick={handleOpenManual}
-          className="btn text-white shadow-lg floating-callback-btn gap-2 fw-semibold flex-shrink-0"
+          className="btn text-white shadow-lg floating-callback-btn fw-semibold flex-shrink-0"
           style={{
             backgroundColor: colors.primary,
             border: '2px solid #ffffff',
-            fontSize: '13.5px',
+            width: '46px',
+            height: '46px',
           }}
-          title="Request Trade Callback"
-          aria-label="Request Trade Callback"
+          title="Request Callback"
+          aria-label="Request Callback"
         >
-          <i className="fas fa-headset fs-6"></i>
-          <span className="d-none d-sm-inline">Request Callback</span>
+          <i className="fas fa-headset fs-5"></i>
         </button>
       </div>
 

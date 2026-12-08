@@ -22,6 +22,7 @@ export default function SearchPage() {
   const [maxPrice, setMaxPrice] = useState(400000);
   const [minRating, setMinRating] = useState(0);
   const [selectedPackSizes, setSelectedPackSizes] = useState([]);
+  const [selectedProductFilter, setSelectedProductFilter] = useState('all');
   const [selectedSeller, setSelectedSeller] = useState('all');
   const [sortBy, setSortBy] = useState('featured');
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
@@ -43,10 +44,20 @@ export default function SearchPage() {
   const availableSellers = useMemo(() => {
     const set = new Set();
     products.forEach((p) => {
-      if (p.seller && p.seller.trim()) set.add(p.seller.trim());
+      const brandOrSeller = (p.brand || p.seller || '').trim();
+      if (brandOrSeller) set.add(brandOrSeller);
     });
-    return Array.from(set);
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [products]);
+
+  const availableProductTitles = useMemo(() => {
+    const set = new Set();
+    products.forEach((p) => {
+      if (selectedCategory !== 'all' && p.category !== selectedCategory) return;
+      if (p.title && p.title.trim()) set.add(p.title.trim());
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [products, selectedCategory]);
 
   useEffect(() => {
     setSelectedCategory(searchParams.get('cat') || 'all');
@@ -95,8 +106,13 @@ export default function SearchPage() {
           if (!hasMatch) return false;
         }
 
+        // Product-wise match
+        if (selectedProductFilter !== 'all' && (p.title || '').trim() !== selectedProductFilter) {
+          return false;
+        }
+
         // Seller / Brand match
-        if (selectedSeller !== 'all' && (p.seller || '').trim() !== selectedSeller) {
+        if (selectedSeller !== 'all' && (p.brand || p.seller || '').trim() !== selectedSeller) {
           return false;
         }
 
@@ -108,10 +124,11 @@ export default function SearchPage() {
         if (sortBy === 'rating') return b.rating - a.rating;
         return a.id - b.id; // featured default
       });
-  }, [products, searchQuery, selectedCategory, maxPrice, minRating, selectedPackSizes, selectedSeller, sortBy]);
+  }, [products, searchQuery, selectedCategory, maxPrice, minRating, selectedPackSizes, selectedProductFilter, selectedSeller, sortBy]);
 
   const handleCategorySelect = (cat) => {
     setSelectedCategory(cat);
+    setSelectedProductFilter('all');
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       if (cat === 'all') next.delete('cat');
@@ -126,6 +143,7 @@ export default function SearchPage() {
     setMaxPrice(400000);
     setMinRating(0);
     setSelectedPackSizes([]);
+    setSelectedProductFilter('all');
     setSelectedSeller('all');
     setSortBy('featured');
     setSearchParams({});
@@ -150,11 +168,28 @@ export default function SearchPage() {
         </div>
       </div>
 
+      <style>{`
+        @media (min-width: 992px) {
+          .search-layout-sidebar {
+            position: sticky;
+            top: 96px;
+            align-self: flex-start;
+            max-height: calc(100vh - 115px);
+            overflow-y: auto;
+          }
+          .search-products-pane {
+            max-height: calc(100vh - 205px);
+            overflow-y: auto;
+            overflow-x: hidden;
+            padding-right: 6px;
+          }
+        }
+      `}</style>
       <div className="container py-4">
-        <div className="row g-4">
-          {/* Desktop Filter Sidebar */}
+        <div className="row g-4 align-items-start">
+          {/* Desktop Filter Sidebar (Fixed / Non-scrolling with Products) */}
           {desktopFiltersOpen && (
-            <aside className="col-12 col-lg-3 d-none d-lg-block">
+            <aside className="col-12 col-lg-3 d-none d-lg-block search-layout-sidebar">
               <div className="card border-0 shadow-sm rounded-3 p-4" style={{ backgroundColor: colors.white }}>
                 <div className="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
                   <h5 className="fw-bold mb-0" style={{ color: colors.darkBlue, fontSize: '16px' }}>
@@ -295,11 +330,30 @@ export default function SearchPage() {
                 </div>
               )}
 
+              {/* Product-wise Filter */}
+              {availableProductTitles.length > 0 && (
+                <div className="mb-3">
+                  <h6 className="fw-bold mb-2 small text-uppercase" style={{ color: colors.textDark }}>
+                    Product Filter
+                  </h6>
+                  <select
+                    className="form-select form-select-sm shadow-none"
+                    value={selectedProductFilter}
+                    onChange={(e) => setSelectedProductFilter(e.target.value)}
+                  >
+                    <option value="all">All Products</option>
+                    {availableProductTitles.map((title) => (
+                      <option key={title} value={title}>{title}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               {/* Brand / Supplier Filter */}
               {availableSellers.length > 0 && (
                 <div className="mb-2">
                   <h6 className="fw-bold mb-2 small text-uppercase" style={{ color: colors.textDark }}>
-                    Brand / Verified Seller
+                    Brand Filter
                   </h6>
                   <select
                     className="form-select form-select-sm shadow-none"
@@ -414,6 +468,34 @@ export default function SearchPage() {
                     onChange={(e) => setMaxPrice(Number(e.target.value))}
                   />
                 </div>
+                <div className="row g-2 mb-2">
+                  <div className="col-6">
+                    <label className="small fw-semibold">Product Filter</label>
+                    <select
+                      className="form-select form-select-sm shadow-none"
+                      value={selectedProductFilter}
+                      onChange={(e) => setSelectedProductFilter(e.target.value)}
+                    >
+                      <option value="all">All Products</option>
+                      {availableProductTitles.map((title) => (
+                        <option key={title} value={title}>{title}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="col-6">
+                    <label className="small fw-semibold">Brand Filter</label>
+                    <select
+                      className="form-select form-select-sm shadow-none"
+                      value={selectedSeller}
+                      onChange={(e) => setSelectedSeller(e.target.value)}
+                    >
+                      <option value="all">All Brands</option>
+                      {availableSellers.map((s) => (
+                        <option key={s} value={s}>{s}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
                 <button
                   type="button"
                   className="btn btn-success btn-sm w-100 mt-2"
@@ -424,6 +506,8 @@ export default function SearchPage() {
               </div>
             )}
 
+            {/* Independently Scrollable Products Container */}
+            <div className="search-products-pane">
             {/* Grid */}
             {loading ? (
               <div className="text-center py-5">
@@ -462,6 +546,7 @@ export default function SearchPage() {
                 ))}
               </div>
             )}
+            </div>
           </main>
         </div>
       </div>

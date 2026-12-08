@@ -43,10 +43,30 @@ export default function ProductPage() {
   const [negQty, setNegQty] = useState('');
   const [negNotes, setNegNotes] = useState('');
 
+  // Reviews & Media Uploads state
+  const [reviewsList, setReviewsList] = useState([]);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewName, setReviewName] = useState(currentUser?.name || '');
+  const [reviewLocation, setReviewLocation] = useState(currentUser?.city ? `${currentUser.city}, ${currentUser.country || 'India'}` : '');
+  const [reviewComment, setReviewComment] = useState('');
+  const [reviewImages, setReviewImages] = useState([]);
+  const [uploadingReviewImgs, setUploadingReviewImgs] = useState(false);
+  const [submittingReview, setSubmittingReview] = useState(false);
+
+  useEffect(() => {
+    if (currentUser) {
+      setReviewName((prev) => prev || currentUser.name || '');
+      setReviewLocation((prev) => prev || (currentUser.city ? `${currentUser.city}, ${currentUser.country || 'India'}` : ''));
+    }
+  }, [currentUser]);
+
   useEffect(() => {
     async function loadProduct() {
       try {
-        const p = await api.getProductById(id);
+        const [p, revs] = await Promise.all([
+          api.getProductById(id),
+          api.getProductReviews(id),
+        ]);
         if (p) {
           setProduct(p);
           setSelectedImg(p.img);
@@ -57,6 +77,7 @@ export default function ProductPage() {
             }
           }
         }
+        setReviewsList(Array.isArray(revs) ? revs : []);
       } finally {
         setLoading(false);
       }
@@ -213,6 +234,77 @@ export default function ProductPage() {
     setNegotiateModalOpen(false);
     showToast(`Direct negotiation initiated with ${product.seller || 'Supplier'}!`);
     navigate(`/buyer-dashboard?tab=negotiations&negId=${created.id}`);
+  };
+
+  const handleReviewPhotosUpload = async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    setUploadingReviewImgs(true);
+    try {
+      const uploaded = [];
+      for (const file of files.slice(0, 4)) {
+        try {
+          const cloudRes = await api.uploadImage(file);
+          if (cloudRes?.url) {
+            uploaded.push(cloudRes.url);
+            continue;
+          }
+        } catch (err) {
+          // fallback below
+        }
+        if (file.size <= 1.5 * 1024 * 1024) {
+          const dataUrl = await new Promise((resolve) => {
+            const r = new FileReader();
+            r.onload = () => resolve(r.result);
+            r.readAsDataURL(file);
+          });
+          if (dataUrl) uploaded.push(dataUrl);
+        }
+      }
+      if (uploaded.length > 0) {
+        setReviewImages((prev) => [...prev, ...uploaded].slice(0, 4));
+      }
+    } finally {
+      setUploadingReviewImgs(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleSubmitReview = async (e) => {
+    e.preventDefault();
+    if (isAdminUser) {
+      showToast('Admin accounts cannot submit product reviews.', 'warning');
+      return;
+    }
+    if (!reviewComment.trim()) {
+      showToast('Please write your review comment.', 'warning');
+      return;
+    }
+    setSubmittingReview(true);
+    try {
+      const saved = await api.addProductReview(product.id, {
+        reviewerName: reviewName.trim() || currentUser?.name || 'Verified Buyer',
+        reviewerEmail: currentUser?.email || '',
+        reviewerLocation: reviewLocation.trim() || 'India',
+        rating: reviewRating,
+        comment: reviewComment.trim(),
+        images: reviewImages,
+      });
+      const updatedReviews = [saved, ...reviewsList];
+      setReviewsList(updatedReviews);
+      const avg = updatedReviews.reduce((acc, r) => acc + Number(r.rating || 5), 0) / updatedReviews.length;
+      setProduct((prev) => ({
+        ...prev,
+        reviews: updatedReviews.length,
+        rating: Math.round(avg * 10) / 10,
+      }));
+      setReviewComment('');
+      setReviewImages([]);
+      setReviewRating(5);
+      showToast('Your review and photos have been posted!', 'success');
+    } finally {
+      setSubmittingReview(false);
+    }
   };
 
   return (
@@ -425,8 +517,8 @@ export default function ProductPage() {
                   <button
                     type="button"
                     onClick={handleOpenNegotiateModal}
-                    className="btn btn-outline-success px-4 py-3 fw-semibold d-flex align-items-center justify-content-center gap-2 flex-grow-1 flex-sm-grow-0"
-                    style={{ borderColor: colors.primary, color: colors.primary, borderRadius: '8px' }}
+                    className="btn px-4 py-3 fw-semibold d-flex align-items-center justify-content-center gap-2 flex-grow-1 flex-sm-grow-0 shadow-sm"
+                    style={{ backgroundColor: colors.darkBlue, borderColor: colors.darkBlue, color: '#ffffff', borderRadius: '8px' }}
                   >
                     <i className="fas fa-comments-dollar"></i>
                     <span>Negotiate Terms</span>
@@ -592,7 +684,7 @@ export default function ProductPage() {
               }`}
               onClick={() => setActiveTab('reviews')}
             >
-              Reviews ({product.reviews})
+              Reviews ({reviewsList.length})
             </button>
           </div>
 
@@ -647,30 +739,169 @@ export default function ProductPage() {
 
             {activeTab === 'reviews' && (
               <div>
-                <div className="d-flex justify-content-between align-items-center mb-4">
-                  <h5 className="fw-bold mb-0" style={{ color: colors.darkBlue }}>Buyer Feedback & Ratings</h5>
-                  <span className="badge bg-success-subtle text-success fs-6">★ {product.rating} / 5.0</span>
+                <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+                  <h5 className="fw-bold mb-0" style={{ color: colors.darkBlue }}>
+                    Buyer Feedback & Ratings ({reviewsList.length})
+                  </h5>
+                  <span className="badge bg-success-subtle text-success fs-6">
+                    ★ {reviewsList.length > 0 ? (reviewsList.reduce((s, r) => s + Number(r.rating || 5), 0) / reviewsList.length).toFixed(1) : product.rating || '5.0'} / 5.0
+                  </span>
                 </div>
-                <div className="d-flex flex-column gap-3">
-                  <div className="p-3 rounded-3 bg-light border">
-                    <div className="d-flex justify-content-between align-items-center mb-1">
-                      <span className="fw-bold text-dark">Ahmed Ali (Dubai, UAE)</span>
-                      <span className="text-warning small">★★★★★</span>
+
+                {/* Write Review + Photo Upload Form */}
+                <form onSubmit={handleSubmitReview} className="p-3 p-md-4 rounded-3 border bg-light mb-4">
+                  <h6 className="fw-bold mb-3 text-dark">
+                    <i className="fas fa-pen-to-square text-success me-2"></i>Write a Review & Upload Photos
+                  </h6>
+                  <div className="row g-3 mb-3">
+                    <div className="col-12 col-md-4">
+                      <label className="form-label small fw-semibold mb-1">Your Name *</label>
+                      <input
+                        type="text"
+                        className="form-control form-control-sm"
+                        placeholder="e.g. Rajesh Kumar"
+                        value={reviewName}
+                        onChange={(e) => setReviewName(e.target.value)}
+                        required
+                      />
                     </div>
-                    <p className="small text-muted mb-0">
-                      Exceptional quality basmati grain. Shipped within 48 hours to Jebel Ali port. Clean packaging and accurate weight.
-                    </p>
-                  </div>
-                  <div className="p-3 rounded-3 bg-light border">
-                    <div className="d-flex justify-content-between align-items-center mb-1">
-                      <span className="fw-bold text-dark">Ramesh K. (Mumbai, India)</span>
-                      <span className="text-warning small">★★★★☆</span>
+                    <div className="col-12 col-md-4">
+                      <label className="form-label small fw-semibold mb-1">City / Country</label>
+                      <input
+                        type="text"
+                        className="form-control form-control-sm"
+                        placeholder="e.g. Mumbai, India"
+                        value={reviewLocation}
+                        onChange={(e) => setReviewLocation(e.target.value)}
+                      />
                     </div>
-                    <p className="small text-muted mb-0">
-                      Consistently good product. Competitive wholesale pricing compared to regional mandis.
-                    </p>
+                    <div className="col-12 col-md-4">
+                      <label className="form-label small fw-semibold mb-1">Star Rating *</label>
+                      <div className="d-flex align-items-center gap-1 pt-1">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <button
+                            key={star}
+                            type="button"
+                            onClick={() => setReviewRating(star)}
+                            className="btn btn-sm p-1 border-0 bg-transparent shadow-none"
+                            title={`${star} Stars`}
+                          >
+                            <i
+                              className={`${star <= reviewRating ? 'fas text-warning' : 'far text-muted'} fa-star fs-5`}
+                            ></i>
+                          </button>
+                        ))}
+                        <span className="small fw-semibold text-muted ms-1">({reviewRating}/5)</span>
+                      </div>
+                    </div>
                   </div>
-                </div>
+
+                  <div className="mb-3">
+                    <label className="form-label small fw-semibold mb-1">Review Feedback *</label>
+                    <textarea
+                      className="form-control form-control-sm"
+                      rows="3"
+                      placeholder="Share product quality, packaging, delivery speed, or supplier responsiveness..."
+                      value={reviewComment}
+                      onChange={(e) => setReviewComment(e.target.value)}
+                      required
+                    />
+                  </div>
+
+                  <div className="mb-3">
+                    <label className="form-label small fw-semibold mb-1">
+                      Upload Review Photos (Optional, up to 4 images)
+                    </label>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      className="form-control form-control-sm"
+                      onChange={handleReviewPhotosUpload}
+                      disabled={uploadingReviewImgs}
+                    />
+                    {uploadingReviewImgs && (
+                      <div className="small text-muted mt-1">
+                        <i className="fas fa-spinner fa-spin me-1"></i> Uploading photos...
+                      </div>
+                    )}
+                    {reviewImages.length > 0 && (
+                      <div className="d-flex flex-wrap gap-2 mt-2">
+                        {reviewImages.map((imgUrl, idx) => (
+                          <div key={idx} className="position-relative" style={{ width: '64px', height: '64px' }}>
+                            <img
+                              src={imgUrl}
+                              alt={`Review upload ${idx + 1}`}
+                              className="rounded border w-100 h-100 object-fit-cover"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setReviewImages((prev) => prev.filter((_, i) => i !== idx))}
+                              className="btn btn-danger btn-sm rounded-circle p-0 position-absolute top-0 end-0 translate-middle-y"
+                              style={{ width: '20px', height: '20px', fontSize: '10px', lineHeight: '1' }}
+                              title="Remove image"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={submittingReview || uploadingReviewImgs}
+                    className="btn btn-sm text-white fw-semibold px-4 py-2"
+                    style={{ backgroundColor: colors.primary }}
+                  >
+                    {submittingReview ? 'Posting Review...' : 'Post Review'}
+                  </button>
+                </form>
+
+                {/* Reviews List */}
+                {reviewsList.length === 0 ? (
+                  <div className="text-center py-4 text-muted small border rounded-3 bg-white">
+                    No buyer reviews yet. Be the first to review this product above!
+                  </div>
+                ) : (
+                  <div className="d-flex flex-column gap-3">
+                    {reviewsList.map((rev) => (
+                      <div key={rev.id} className="p-3 rounded-3 bg-light border">
+                        <div className="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-2">
+                          <div>
+                            <span className="fw-bold text-dark">
+                              {rev.reviewerName}
+                              {rev.reviewerLocation ? ` (${rev.reviewerLocation})` : ''}
+                            </span>
+                            {rev.createdAt && (
+                              <span className="small text-muted ms-2">{rev.createdAt}</span>
+                            )}
+                          </div>
+                          <span className="text-warning small">
+                            {'★'.repeat(Number(rev.rating || 5))}
+                            {'☆'.repeat(5 - Number(rev.rating || 5))}
+                          </span>
+                        </div>
+                        <p className="small text-muted mb-2">{rev.comment}</p>
+                        {Array.isArray(rev.images) && rev.images.length > 0 && (
+                          <div className="d-flex flex-wrap gap-2">
+                            {rev.images.map((url, idx) => (
+                              <a key={idx} href={url} target="_blank" rel="noopener noreferrer">
+                                <img
+                                  src={url}
+                                  alt={`Buyer upload ${idx + 1}`}
+                                  className="rounded border object-fit-cover"
+                                  style={{ width: '76px', height: '76px' }}
+                                />
+                              </a>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>

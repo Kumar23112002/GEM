@@ -91,6 +91,10 @@ export default function SellerDashboard() {
     address: '',
     city: '',
     phone: '',
+    gstDocumentUrl: '',
+    gstDocumentName: '',
+    panDocumentUrl: '',
+    panDocumentName: '',
   });
 
   const [products, setProducts] = useState([]);
@@ -158,6 +162,10 @@ export default function SellerDashboard() {
         address: currentUser.address || 'Plot 45, Industrial Focal Point Phase II',
         city: currentUser.city || 'Ludhiana',
         phone: currentUser.phone || '+91 98765 43210',
+        gstDocumentUrl: currentUser.gstDocumentUrl || '',
+        gstDocumentName: currentUser.gstDocumentUrl ? 'Uploaded GSTIN Document' : '',
+        panDocumentUrl: currentUser.panDocumentUrl || '',
+        panDocumentName: currentUser.panDocumentUrl ? 'Uploaded PAN Document' : '',
       });
     }
   }, [currentUser]);
@@ -1388,6 +1396,47 @@ export default function SellerDashboard() {
                   placeholder="e.g. 27AABCP1234H1Z5"
                   required
                 />
+                <div className="mt-2">
+                  <label className="form-label text-muted mb-1" style={{ fontSize: '12px' }}>
+                    Upload GSTIN Document (Image / PDF)
+                  </label>
+                  <input
+                    type="file"
+                    accept="image/*,.pdf"
+                    className="form-control form-control-sm"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      let url = '';
+                      try {
+                        const res = await api.uploadImage(file);
+                        if (res?.url) url = res.url;
+                      } catch (err) {}
+                      if (!url && file.size <= 1.5 * 1024 * 1024) {
+                        url = await new Promise((resolve) => {
+                          const r = new FileReader();
+                          r.onload = () => resolve(r.result || '');
+                          r.readAsDataURL(file);
+                        });
+                      }
+                      setKycForm((prev) => ({
+                        ...prev,
+                        gstDocumentUrl: url || `doc://${file.name}`,
+                        gstDocumentName: file.name,
+                      }));
+                    }}
+                  />
+                  {(kycForm.gstDocumentName || kycForm.gstDocumentUrl) && (
+                    <div className="d-flex align-items-center gap-2 small text-success fw-semibold mt-1">
+                      <span><i className="fas fa-check-circle me-1"></i> {kycForm.gstDocumentName || 'GSTIN Document Attached'}</span>
+                      {(kycForm.gstDocumentUrl?.startsWith('http') || kycForm.gstDocumentUrl?.startsWith('data:')) && (
+                        <a href={kycForm.gstDocumentUrl} target="_blank" rel="noopener noreferrer" className="text-primary text-decoration-underline">
+                          View
+                        </a>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
               <div className="col-12 col-sm-6">
                 <label className="form-label small fw-semibold">Corporate PAN / Reg No *</label>
@@ -1399,6 +1448,47 @@ export default function SellerDashboard() {
                   placeholder="e.g. AABCP1234H"
                   required
                 />
+                <div className="mt-2">
+                  <label className="form-label text-muted mb-1" style={{ fontSize: '12px' }}>
+                    Upload PAN Document (Image / PDF)
+                  </label>
+                  <input
+                    type="file"
+                    accept="image/*,.pdf"
+                    className="form-control form-control-sm"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      let url = '';
+                      try {
+                        const res = await api.uploadImage(file);
+                        if (res?.url) url = res.url;
+                      } catch (err) {}
+                      if (!url && file.size <= 1.5 * 1024 * 1024) {
+                        url = await new Promise((resolve) => {
+                          const r = new FileReader();
+                          r.onload = () => resolve(r.result || '');
+                          r.readAsDataURL(file);
+                        });
+                      }
+                      setKycForm((prev) => ({
+                        ...prev,
+                        panDocumentUrl: url || `doc://${file.name}`,
+                        panDocumentName: file.name,
+                      }));
+                    }}
+                  />
+                  {(kycForm.panDocumentName || kycForm.panDocumentUrl) && (
+                    <div className="d-flex align-items-center gap-2 small text-success fw-semibold mt-1">
+                      <span><i className="fas fa-check-circle me-1"></i> {kycForm.panDocumentName || 'PAN Document Attached'}</span>
+                      {(kycForm.panDocumentUrl?.startsWith('http') || kycForm.panDocumentUrl?.startsWith('data:')) && (
+                        <a href={kycForm.panDocumentUrl} target="_blank" rel="noopener noreferrer" className="text-primary text-decoration-underline">
+                          View
+                        </a>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 

@@ -196,6 +196,21 @@ export const api = {
 
   // AUTH
   async login(email, password) {
+    const detectClientDevice = () => {
+      if (typeof navigator === 'undefined') return 'Web Browser';
+      const ua = navigator.userAgent || '';
+      const os = ua.includes('Windows') ? 'Windows'
+        : ua.includes('Android') ? 'Android'
+        : (ua.includes('iPhone') || ua.includes('iPad')) ? 'iOS'
+        : ua.includes('Mac OS') ? 'macOS'
+        : ua.includes('Linux') ? 'Linux' : 'Desktop';
+      const browser = ua.includes('Edg/') ? 'Edge'
+        : ua.includes('Chrome/') ? 'Chrome'
+        : ua.includes('Firefox/') ? 'Firefox'
+        : ua.includes('Safari/') ? 'Safari' : 'Browser';
+      return `${browser} on ${os}`;
+    };
+    const device = detectClientDevice();
     const normalizeUser = (u) => {
       if (!u) return u;
       const role = (u.role || 'buyer').trim().toLowerCase();
@@ -205,7 +220,7 @@ export const api = {
         redirect: role === 'admin' ? '/admin-dashboard' : role === 'seller' ? '/seller-dashboard' : '/buyer-dashboard',
       };
     };
-    return request('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }, () => {
+    return request('/auth/login', { method: 'POST', body: JSON.stringify({ email, password, device }) }, () => {
       const cleanEmail = email.trim().toLowerCase();
       const allUsers = [...DEMO_USERS, ...getStorage('registered_users', [])];
       const match = allUsers.find(u => {
@@ -220,6 +235,18 @@ export const api = {
       if (match) {
         const normalized = normalizeUser(match);
         localStorage.setItem('goeazy_user', JSON.stringify(normalized));
+        const logs = getStorage('audit', INITIAL_AUDIT_LOGS);
+        logs.unshift({
+          id: Date.now(),
+          admin: normalized.name || normalized.email,
+          action: `User Sign-In (${normalized.role.toUpperCase()})`,
+          target: normalized.email,
+          time: new Date().toLocaleString(),
+          type: 'auth',
+          device,
+          ipAddress: '127.0.0.1',
+        });
+        setStorage('audit', logs);
         return { success: true, user: normalized };
       }
       return { success: false, message: 'Invalid credentials. Please check your email and password or use the 1-Click Demo buttons below.' };
@@ -229,6 +256,26 @@ export const api = {
         localStorage.setItem('goeazy_user', JSON.stringify(normalized));
         return { ...res, user: normalized };
       }
+      return res;
+    });
+  },
+
+  async updateUserProfile(userId, updates) {
+    const syncLocal = () => {
+      ['users', 'registered_users'].forEach((storeKey) => {
+        const list = getStorage(storeKey, storeKey === 'users' ? INITIAL_ADMIN_USERS : []);
+        const idx = list.findIndex((x) => String(x.id) === String(userId) || (updates.email && x.email?.toLowerCase() === updates.email.toLowerCase()));
+        if (idx !== -1) {
+          list[idx] = { ...list[idx], ...updates };
+          setStorage(storeKey, list);
+        }
+      });
+    };
+    return request(`/auth/users/${userId}`, { method: 'PUT', body: JSON.stringify(updates) }, () => {
+      syncLocal();
+      return { success: true, user: updates };
+    }).then((res) => {
+      syncLocal();
       return res;
     });
   },
@@ -880,6 +927,26 @@ export const api = {
 
   async getCategories() {
     return request('/categories', {}, () => getStorage('categories', INITIAL_CATEGORIES));
+  },
+
+  async getProductReviews(productId) {
+    return request(`/products/${productId}/reviews`, {}, () => getStorage(`product_reviews_${productId}`, []));
+  },
+
+  async addProductReview(productId, reviewData) {
+    invalidateProductsCache();
+    return request(`/products/${productId}/reviews`, { method: 'POST', body: JSON.stringify(reviewData) }, () => {
+      const list = getStorage(`product_reviews_${productId}`, []);
+      const saved = {
+        id: Date.now(),
+        productId,
+        ...reviewData,
+        createdAt: new Date().toLocaleDateString(),
+      };
+      const updated = [saved, ...list];
+      setStorage(`product_reviews_${productId}`, updated);
+      return saved;
+    });
   },
 
   async getCMS() {
